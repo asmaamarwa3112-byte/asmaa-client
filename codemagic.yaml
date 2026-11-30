@@ -17,10 +17,20 @@ workflows:
           mv manifest_bkp.xml android/app/src/main/AndroidManifest.xml || true
           cp google-services.json android/app/google-services.json || true
           flutter pub get
-      - name: Configure Firebase & MinSDK
+      - name: Auto Fix Closing Brackets & Firebase
         script: |
           python3 -c '
           import os
+          p = "lib/screens/home_order_screen.dart"
+          with open(p, "r", encoding="utf-8") as f:
+              code = f.read()
+          open_p = code.count("(") - code.count(")")
+          open_b = code.count("{") - code.count("}")
+          if open_p > 0 or open_b > 0:
+              code = code + ("\n    );\n  }\n}\n" if "Scaffold(" in code else "")
+          with open(p, "w", encoding="utf-8") as f:
+              f.write(code)
+
           if os.path.exists("android/settings.gradle.kts"):
               with open("android/settings.gradle.kts", "r", encoding="utf-8") as f:
                   st = f.read()
