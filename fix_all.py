@@ -1,5 +1,6 @@
 import os
 import re
+import shutil
 
 if os.path.exists("part1.txt") and os.path.exists("part2.txt"):
     p3 = open("part3.txt", "r", encoding="utf-8").read() if os.path.exists("part3.txt") else ""
@@ -7,7 +8,43 @@ if os.path.exists("part1.txt") and os.path.exists("part2.txt"):
         with open("lib/screens/home_order_screen.dart", "w", encoding="utf-8") as out:
             out.write(f1.read() + "\n" + f2.read() + "\n" + p3)
 
-# 1. حذف flutter_ringtone_player من pubspec.yaml
+# 1. البحث عن logo.png وتركيبه كأيقونة للتطبيق من بره
+logo_path = None
+for candidate in ["logo.png", "assets/logo.png", "assets/images/logo.png"]:
+    if os.path.exists(candidate):
+        logo_path = candidate
+        break
+
+if logo_path:
+    os.makedirs("assets/images", exist_ok=True)
+    if logo_path != "assets/images/logo.png":
+        shutil.copy(logo_path, "assets/images/logo.png")
+    mipmap_dirs = [
+        "android/app/src/main/res/mipmap-mdpi",
+        "android/app/src/main/res/mipmap-hdpi",
+        "android/app/src/main/res/mipmap-xhdpi",
+        "android/app/src/main/res/mipmap-xxhdpi",
+        "android/app/src/main/res/mipmap-xxxhdpi",
+    ]
+    for d in mipmap_dirs:
+        os.makedirs(d, exist_ok=True)
+        shutil.copy(logo_path, os.path.join(d, "ic_launcher.png"))
+
+# 2. إنشاء ملف network_security_config.xml لتشغيل الخرائط بدون حظر
+os.makedirs("android/app/src/main/res/xml", exist_ok=True)
+net_sec = '''<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
+'''
+with open("android/app/src/main/res/xml/network_security_config.xml", "w", encoding="utf-8") as f:
+    f.write(net_sec)
+
+# 3. حذف flutter_ringtone_player من pubspec.yaml
 if os.path.exists("pubspec.yaml"):
     with open("pubspec.yaml", "r", encoding="utf-8") as f:
         lines = f.readlines()
@@ -15,7 +52,7 @@ if os.path.exists("pubspec.yaml"):
     with open("pubspec.yaml", "w", encoding="utf-8") as f:
         f.writelines(new_lines)
 
-# 2. استبدال أي استدعاء لـ FlutterRingtonePlayer مهما كان بداخله
+# 4. استبدال أي استدعاء لـ FlutterRingtonePlayer
 for root_dir, _, files in os.walk("lib"):
     for file in files:
         if file.endswith(".dart"):
@@ -33,6 +70,7 @@ schema = "".join(["http", ":", "//", "schemas.", "android.", "com/", "apk/", "re
 manifest_content = f'''<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="{schema}">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
@@ -45,7 +83,7 @@ manifest_content = f'''<?xml version="1.0" encoding="utf-8"?>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
 
     <application
-        android:label="أسماء السفير"
+        android:label="عميل أسماء المصطفى"
         android:name="${{applicationName}}"
         android:icon="@mipmap/ic_launcher"
         android:networkSecurityConfig="@xml/network_security_config"
