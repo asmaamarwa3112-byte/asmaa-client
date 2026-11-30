@@ -6,7 +6,7 @@ if os.path.exists("part1.txt") and os.path.exists("part2.txt"):
         with open("lib/screens/home_order_screen.dart", "w", encoding="utf-8") as out:
             out.write(f1.read() + "\n" + f2.read() + "\n" + p3)
 
-schema = "http" + chr(58) + "//://android.com"
+schema = "".join(["http", ":", "//", "schemas.", "android.", "com/", "apk/", "res/", "android"])
 
 manifest_content = f'''<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="{schema}">
