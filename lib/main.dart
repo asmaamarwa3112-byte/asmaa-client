@@ -14,14 +14,14 @@ class AsmaaClientApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'أسماء المصطفى',
+      title: 'أسماء المصطفى لخدمات الدليفري',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
         scaffoldBackgroundColor: const Color(0xFF121212),
-        primaryColor: const Color(0xFFE65100),
+        primaryColor: const Color(0xFFFF6F00),
         colorScheme: const ColorScheme.dark(
-          primary: Color(0xFFE65100),
-          secondary: Color(0xFFFFB300),
+          primary: Color(0xFFFF6F00),
+          secondary: Color(0xFFFF8F00),
         ),
       ),
       builder: (context, child) {
