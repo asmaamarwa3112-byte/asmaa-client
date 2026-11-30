@@ -88,15 +88,13 @@ if os.path.exists("android/build.gradle.kts"):
         rgt = f.read()
     fix_subprojects = '''
 subprojects {
-    afterEvaluate {
-        if (project.hasProperty("android")) {
-            extensions.configure<com.android.build.gradle.BaseExtension>("android") {
-                compileSdkVersion(36)
-            }
+    plugins.withId("com.android.library") {
+        extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
+            compileSdk = 36
         }
     }
 }
 '''
-    if "compileSdkVersion(36)" not in rgt:
+    if "compileSdk = 36" not in rgt:
         with open("android/build.gradle.kts", "w", encoding="utf-8") as f:
             f.write(rgt + "\n" + fix_subprojects)
