@@ -1,5 +1,4 @@
 import os
-import xml.etree.ElementTree as ET
 
 if os.path.exists("part1.txt") and os.path.exists("part2.txt"):
     p3 = open("part3.txt", "r", encoding="utf-8").read() if os.path.exists("part3.txt") else ""
@@ -7,52 +6,60 @@ if os.path.exists("part1.txt") and os.path.exists("part2.txt"):
         with open("lib/screens/home_order_screen.dart", "w", encoding="utf-8") as out:
             out.write(f1.read() + "\n" + f2.read() + "\n" + p3)
 
-manifest = "android/app/src/main/AndroidManifest.xml"
-ns_url = "http://android.com"
-ET.register_namespace("android", ns_url)
-tree = ET.parse(manifest)
-root = tree.getroot()
-ns = "{" + ns_url + "}"
+schema = "http" + chr(58) + "//://android.com"
 
-perms = [
-    "android.permission.INTERNET",
-    "android.permission.ACCESS_FINE_LOCATION",
-    "android.permission.ACCESS_COARSE_LOCATION",
-    "android.permission.ACCESS_BACKGROUND_LOCATION",
-    "android.permission.CAMERA",
-    "android.permission.READ_MEDIA_IMAGES",
-    "android.permission.CALL_PHONE",
-    "android.permission.POST_NOTIFICATIONS",
-    "android.permission.WAKE_LOCK",
-    "android.permission.SCHEDULE_EXACT_ALARM",
-    "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
-]
+manifest_content = f'''<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="{schema}">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+    <uses-permission android:name="android.permission.CALL_PHONE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
 
-existing = [el.get(ns + "name") for el in root.findall("uses-permission")]
-for p in perms:
-    if p not in existing:
-        el = ET.Element("uses-permission")
-        el.set(ns + "name", p)
-        root.insert(0, el)
+    <application
+        android:label="أسماء السفير"
+        android:name="${{applicationName}}"
+        android:icon="@mipmap/ic_launcher"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:usesCleartextTraffic="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2"/>
+    </application>
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+    </queries>
+</manifest>
+'''
 
-app = root.find("application")
-if app is not None:
-    app.set(ns + "label", "أسماء السفير")
-    app.set(ns + "networkSecurityConfig", "@xml/network_security_config")
-    app.set(ns + "usesCleartextTraffic", "true")
-    
-    # ضمان تفعيل Android v2 embedding
-    has_v2 = False
-    for meta in app.findall("meta-data"):
-        if meta.get(ns + "name") == "flutterEmbedding":
-            meta.set(ns + "value", "2")
-            has_v2 = True
-    if not has_v2:
-        meta = ET.SubElement(app, "meta-data")
-        meta.set(ns + "name", "flutterEmbedding")
-        meta.set(ns + "value", "2")
-
-tree.write(manifest, encoding="utf-8", xml_declaration=True)
+with open("android/app/src/main/AndroidManifest.xml", "w", encoding="utf-8") as f:
+    f.write(manifest_content)
 
 if os.path.exists("android/settings.gradle.kts"):
     with open("android/settings.gradle.kts", "r", encoding="utf-8") as f:
