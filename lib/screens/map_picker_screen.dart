@@ -10,7 +10,7 @@ import '../utils/client_helpers.dart';
 
 class MapPickerScreen extends StatefulWidget {
   final LatLng? initialLocation;
-  final LatLng? captainLocation; // في حال كان هناك كابتن مرتبط بالطلب
+  final LatLng? captainLocation;
 
   const MapPickerScreen({
     super.key,
@@ -24,32 +24,25 @@ class MapPickerScreen extends StatefulWidget {
 
 class _MapPickerScreenState extends State<MapPickerScreen> {
   final MapController _mapController = MapController();
-
-  // الموقع الافتراضي: مدينة نصر - القاهرة
   LatLng _currentCenter = const LatLng(30.0561, 31.3301);
 
   LatLng? _captainLatLng;
-  LatLng? _firstDestination; // الوجهة الأولى (الاستلام)
-  LatLng? _lastDestination;  // الوجهة الأخيرة (التسليم)
+  LatLng? _firstDestination;
+  LatLng? _lastDestination;
 
   String _firstAddress = 'حرّك الخريطة لتحديد الوجهة الأولى (الاستلام)';
   String _lastAddress = 'لم يتم تحديد الوجهة الأخيرة (التسليم) بعد';
   String _livePinAddress = 'جاري تحديد المنطقة والشارع...';
 
-  // وضع التحديد الحالي: 1 = الوجهة الأولى، 2 = الوجهة الأخيرة
   int _selectingStep = 1;
-
-  // بيانات المسافة والتسعير
   double _captainToFirstKm = 0.0;
   double _firstToLastKm = 0.0;
   double _totalDistanceKm = 0.0;
   double _estimatedPrice = 0.0;
   List<LatLng> _routePoints = [];
 
-  // إعدادات التسعير من الإدارة
   double _baseFare = 20.0;
   double _pricePerKm = 5.0;
-
   bool _isDarkMap = true;
   bool _isCalculating = false;
   Timer? _geocodeDebounce;
@@ -71,7 +64,6 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     super.dispose();
   }
 
-  /// جلب تسعيرة التوصيل من الإدارة + موقع أقرب كابتن متاح
   Future<void> _loadPricingAndNearestCaptain() async {
     try {
       final settingsDoc = await FirebaseFirestore.instance
@@ -79,7 +71,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
           .doc('pricing')
           .get();
 
-      if (settingsDoc.exists && settingsDoc.data() != null) {
+      if (settingsDoc.exists && settingsDoc.data() != null && mounted) {
         final data = settingsDoc.data()!;
         setState(() {
           _baseFare = (data['baseFare'] as num?)?.toDouble() ?? 20.0;
@@ -87,7 +79,6 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
         });
       }
 
-      // إذا لم يُمرر موقع كابتن، نبحث عن أقرب كابتن متصل (Online)
       if (_captainLatLng == null) {
         final captainsSnap = await FirebaseFirestore.instance
             .collection('captains')
@@ -104,10 +95,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
             final lng = (d['lng'] ?? d['longitude']) as num?;
             if (lat != null && lng != null) {
               final capLoc = LatLng(lat.toDouble(), lng.toDouble());
-              final dist = ClientHelpers.calculateApproxRoadDistanceKm(
-                capLoc,
-                _currentCenter,
-              );
+              final dist = ClientHelpers.calculateApproxRoadDistanceKm(capLoc, _currentCenter);
               if (dist < minKm) {
                 minKm = dist;
                 nearest = capLoc;
@@ -122,18 +110,14 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     } catch (_) {}
   }
 
-  /// تحديد موقع العميل الحالي عبر GPS
   Future<void> _initUserLocation() async {
     try {
       LocationPermission perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) {
         perm = await Geolocator.requestPermission();
       }
-      if (perm == LocationPermission.whileInUse ||
-          perm == LocationPermission.always) {
-        final pos = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high,
-        );
+      if (perm == LocationPermission.whileInUse || perm == LocationPermission.always) {
+        final pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
         final userLatLng = LatLng(pos.latitude, pos.longitude);
         if (mounted) {
           setState(() => _currentCenter = userLatLng);
@@ -148,16 +132,12 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     }
   }
 
-  /// تحويل الإحداثيات إلى اسم منطقة وشارع واضح باللغة العربية
   Future<void> _reverseGeocode(LatLng point) async {
     try {
       final url = Uri.parse(
         'https://openstreetmap.org{point.latitude}&lon=${point.longitude}&accept-language=ar',
       );
-      final res = await http.get(
-        url,
-        headers: {'User-Agent': 'AsmaaClientApp/1.0'},
-      ).timeout(const Duration(seconds: 5));
+      final res = await http.get(url, headers: {'User-Agent': 'AsmaaClientApp/1.0'}).timeout(const Duration(seconds: 5));
 
       if (res.statusCode == 200 && mounted) {
         final data = json.decode(res.body);
@@ -168,63 +148,41 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
           final road = addr['road'] ?? addr['pedestrian'] ?? addr['residential'] ?? '';
           final suburb = addr['suburb'] ?? addr['neighbourhood'] ?? addr['city_district'] ?? '';
           final city = addr['city'] ?? addr['town'] ?? addr['state'] ?? '';
-          final parts = [road, suburb, city]
-              .where((e) => e.toString().trim().isNotEmpty)
-              .toList();
-          if (parts.isNotEmpty) {
-            readable = parts.join(' - ');
-          }
+          final parts = [road, suburb, city].where((e) => e.toString().trim().isNotEmpty).toList();
+          if (parts.isNotEmpty) readable = parts.join(' - ');
         }
-
-        setState(() {
-          _livePinAddress = readable;
-        });
+        setState(() => _livePinAddress = readable);
       }
     } catch (_) {
       if (mounted) {
         setState(() {
-          _livePinAddress =
-              'إحداثيات: ${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
+          _livePinAddress = '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
         });
       }
     }
   }
 
-  /// تثبيت الوجهة المختارة (الأولى أو الأخيرة) وحساب المسافة الفعلي
   Future<void> _confirmCurrentPin() async {
     await ClientHelpers.playNotificationSound();
-
     if (_selectingStep == 1) {
       setState(() {
         _firstDestination = _currentCenter;
         _firstAddress = _livePinAddress;
         _selectingStep = 2;
       });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم تثبيت الوجهة الأولى! حرّك الخريطة لتحديد الوجهة الأخيرة.'),
-            backgroundColor: Colors.teal,
-            duration: Duration(seconds: 2),
-          ),
-        );
-      }
     } else {
       setState(() {
         _lastDestination = _currentCenter;
         _lastAddress = _livePinAddress;
       });
     }
-
     if (_firstDestination != null && _lastDestination != null) {
       await _recalculateTrip();
     }
   }
 
-  /// حساب المسافة من الكابتن -> الوجهة الأولى -> الوجهة الأخيرة
   Future<void> _recalculateTrip() async {
     if (_firstDestination == null || _lastDestination == null) return;
-
     setState(() => _isCalculating = true);
 
     final result = await ClientHelpers.calculateFullTripRoute(
@@ -258,7 +216,6 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // رابط الخريطة الداكنة مع إظهار كافة أسماء الشوارع والمناطق بوضوح تام
     final String tileUrl = _isDarkMap
         ? 'https://{s}://{z}/{x}/{y}{r}.png'
         : 'https://openstreetmap.org{z}/{x}/{y}.png';
@@ -269,25 +226,13 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
         backgroundColor: const Color(0xFF121212),
         appBar: AppBar(
           backgroundColor: const Color(0xFF1E1E1E),
-          title: const Text(
-            'تحديد المسار والمسافة على الخريطة',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
+          title: const Text('تحديد المسار والمسافة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           actions: [
-            // زر تبديل وضع الخريطة (داكن مع أسماء الشوارع / نهاري تفصيلي)
             IconButton(
-              tooltip: _isDarkMap ? 'تبديل للخريطة النهارية' : 'تبديل للخريطة الداكنة',
-              icon: Icon(
-                _isDarkMap ? Icons.light_mode : Icons.dark_mode,
-                color: Colors.amber,
-              ),
-              onPressed: () {
-                setState(() => _isDarkMap = !_isDarkMap);
-              },
+              icon: Icon(_isDarkMap ? Icons.light_mode : Icons.dark_mode, color: Colors.amber),
+              onPressed: () => setState(() => _isDarkMap = !_isDarkMap),
             ),
-            // زر إعادة تعيين المسار
             IconButton(
-              tooltip: 'إعادة تحديد من البداية',
               icon: const Icon(Icons.refresh, color: Colors.redAccent),
               onPressed: () {
                 setState(() {
@@ -302,3 +247,207 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                   _firstAddress = 'حرّك الخريطة لتحديد الوجهة الأولى (الاستلام)';
                   _lastAddress = 'لم يتم تحديد الوجهة الأخيرة (التسليم) بعد';
                 });
+              },
+            ),
+          ],
+        ),
+        body: Stack(
+          children: [
+            FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: _currentCenter,
+                initialZoom: 15.0,
+                onPositionChanged: (camera, hasGesture) {
+                  _currentCenter = camera.center;
+                  if (hasGesture) {
+                    _geocodeDebounce?.cancel();
+                    _geocodeDebounce = Timer(const Duration(milliseconds: 550), () => _reverseGeocode(_currentCenter));
+                  }
+                },
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate: tileUrl,
+                  subdomains: const ['a', 'b', 'c', 'd'],
+                  userAgentPackageName: 'com.asmaa.client',
+                ),
+                if (_routePoints.isNotEmpty)
+                  PolylineLayer(
+                    polylines: [Polyline(points: _routePoints, strokeWidth: 5.0, color: Colors.amberAccent)],
+                  ),
+                MarkerLayer(
+                  markers: [
+                    if (_captainLatLng != null)
+                      Marker(
+                        point: _captainLatLng!,
+                        width: 45,
+                        height: 45,
+                        child: const Icon(Icons.delivery_dining, color: Colors.cyanAccent, size: 30),
+                      ),
+                    if (_firstDestination != null)
+                      Marker(
+                      Marker(
+                        point: _firstDestination!,
+                        width: 45,
+                        height: 45,
+                        child: const Icon(Icons.location_on, color: Colors.greenAccent, size: 32),
+                      ),
+                    if (_lastDestination != null)
+                      Marker(
+                        point: _lastDestination!,
+                        width: 45,
+                        height: 45,
+                        child: const Icon(Icons.flag, color: Colors.redAccent, size: 32),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            IgnorePointer(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(8)),
+                      child: Text(_livePinAddress, style: const TextStyle(color: Colors.white, fontSize: 11), maxLines: 2, textAlign: TextAlign.center),
+                    ),
+                    Icon(Icons.location_pin, size: 46, color: _selectingStep == 1 ? Colors.greenAccent : Colors.redAccent),
+                    const SizedBox(height: 40),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              top: 16,
+              left: 16,
+              child: FloatingActionButton.small(
+                backgroundColor: const Color(0xFF1E1E1E),
+                onPressed: _initUserLocation,
+                child: const Icon(Icons.my_location, color: Colors.amber),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF1E1E1E),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => setState(() => _selectingStep = 1),
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: _selectingStep == 1 ? Colors.green.withOpacity(0.2) : Colors.black26,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: _selectingStep == 1 ? Colors.greenAccent : Colors.grey.shade800),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('1. الوجهة الأولى', style: TextStyle(color: Colors.greenAccent, fontSize: 11, fontWeight: FontWeight.bold)),
+                                  Text(_firstAddress, style: const TextStyle(color: Colors.white, fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => setState(() => _selectingStep = 2),
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: _selectingStep == 2 ? Colors.red.withOpacity(0.2) : Colors.black26,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: _selectingStep == 2 ? Colors.redAccent : Colors.grey.shade800),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('2. الوجهة الأخيرة', style: TextStyle(color: Colors.redAccent, fontSize: 11, fontWeight: FontWeight.bold)),
+                                  Text(_lastAddress, style: const TextStyle(color: Colors.white, fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (_totalDistanceKm > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(color: Colors.black38, borderRadius: BorderRadius.circular(10)),
+                        child: _isCalculating
+                            ? const Center(child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.amber)))
+                            : Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text('المسافة الكلية: $_totalDistanceKm كم', style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 13)),
+                                  Text('${_estimatedPrice.toInt()} ج.م', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 18)),
+                                ],
+                              ),
+                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(backgroundColor: _selectingStep == 1 ? Colors.teal : Colors.deepOrange),
+                            onPressed: _confirmCurrentPin,
+                            icon: const Icon(Icons.pin_drop, color: Colors.white, size: 18),
+                            label: Text(_selectingStep == 1 ? 'تثبيت الأولى' : 'تثبيت الأخيرة', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                        if (_firstDestination != null && _lastDestination != null) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
+                              onPressed: () {
+                                Navigator.pop(context, {
+                                  'pickupLat': _firstDestination!.latitude,
+                                  'pickupLng': _firstDestination!.longitude,
+                                  'pickupAddress': _firstAddress,
+                                  'dropoffLat': _lastDestination!.latitude,
+                                  'dropoffLng': _lastDestination!.longitude,
+                                  'dropoffAddress': _lastAddress,
+                                  'captainLat': _captainLatLng?.latitude,
+                                  'captainLng': _captainLatLng?.longitude,
+                                  'captainToFirstKm': _captainToFirstKm,
+                                  'firstToLastKm': _firstToLastKm,
+                                  'distance': _totalDistanceKm,
+                                  'price': _estimatedPrice,
+                                });
+                              },
+                              icon: const Icon(Icons.check_circle, color: Colors.black, size: 18),
+                              label: const Text('اعتماد المسار', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
