@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:geolocator/geolocator.dart';
@@ -27,14 +26,12 @@ class PricingEngine {
     return meters / 1000.0;
   }
 
-  // تسعيرة الطلبات: 40ج أساسي + 3ج لأي كيلو إضافي حتى لو 100 متر
   static double calcOrderPrice(double totalKm, bool hasDiscount) {
     int extraKm = totalKm > 1.0 ? (totalKm - 1.0).ceil() : 0;
     double raw = 40.0 + (extraKm * 3.0);
     return hasDiscount ? (raw * 0.85) : raw;
   }
 
-  // تسعيرة وصلني مشوار: 25ج لأول 3 كيلو + 5ج لكل كيلو بعد الثالث (وأي كسر يُجبر لأعلى)
   static double calcRidePrice(double totalKm, bool hasDiscount) {
     int extraKm = totalKm > 3.0 ? (totalKm - 3.0).ceil() : 0;
     double raw = 25.0 + (extraKm * 5.0);
@@ -123,7 +120,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
                         label: Text(c, style: TextStyle(color: sel ? Colors.white : Colors.black, fontWeight: FontWeight.bold)),
                         selected: sel,
                         selectedColor: const Color(0xFFE65100),
-                        onPressed: (_) {
+                        onSelected: (_) {
                           AppHelper.playClick();
                           setState(() => _cat = c);
                         },
