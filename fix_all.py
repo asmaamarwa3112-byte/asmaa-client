@@ -82,3 +82,21 @@ if os.path.exists("android/app/build.gradle.kts"):
         gt = gt.replace("plugins {", 'plugins {\n    id("com.google.gms.google-services")', 1)
     with open("android/app/build.gradle.kts", "w", encoding="utf-8") as f:
         f.write(gt)
+
+if os.path.exists("android/build.gradle.kts"):
+    with open("android/build.gradle.kts", "r", encoding="utf-8") as f:
+        rgt = f.read()
+    fix_subprojects = '''
+subprojects {
+    afterEvaluate {
+        if (project.hasProperty("android")) {
+            extensions.configure<com.android.build.gradle.BaseExtension>("android") {
+                compileSdkVersion(36)
+            }
+        }
+    }
+}
+'''
+    if "compileSdkVersion(36)" not in rgt:
+        with open("android/build.gradle.kts", "w", encoding="utf-8") as f:
+            f.write(rgt + "\n" + fix_subprojects)
