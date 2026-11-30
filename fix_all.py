@@ -104,3 +104,6 @@ if os.path.exists("android/app/build.gradle.kts"):
         gt = gt.replace("plugins {", 'plugins {\n    id("com.google.gms.google-services")', 1)
     with open("android/app/build.gradle.kts", "w", encoding="utf-8") as f:
         f.write(gt)
+
+# 3. تحديث المكتبات تلقائياً بعد حذف المكتبة القديمة
+os.system("flutter pub get")
