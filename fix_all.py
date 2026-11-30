@@ -8,7 +8,7 @@ if os.path.exists("part1.txt") and os.path.exists("part2.txt"):
             out.write(f1.read() + "\n" + f2.read() + "\n" + p3)
 
 manifest = "android/app/src/main/AndroidManifest.xml"
-ns_url = "http://schemas." + "://android.com"
+ns_url = "http://android.com"
 ET.register_namespace("android", ns_url)
 tree = ET.parse(manifest)
 root = tree.getroot()
@@ -40,6 +40,18 @@ if app is not None:
     app.set(ns + "label", "أسماء السفير")
     app.set(ns + "networkSecurityConfig", "@xml/network_security_config")
     app.set(ns + "usesCleartextTraffic", "true")
+    
+    # ضمان تفعيل Android v2 embedding
+    has_v2 = False
+    for meta in app.findall("meta-data"):
+        if meta.get(ns + "name") == "flutterEmbedding":
+            meta.set(ns + "value", "2")
+            has_v2 = True
+    if not has_v2:
+        meta = ET.SubElement(app, "meta-data")
+        meta.set(ns + "name", "flutterEmbedding")
+        meta.set(ns + "value", "2")
+
 tree.write(manifest, encoding="utf-8", xml_declaration=True)
 
 if os.path.exists("android/settings.gradle.kts"):
