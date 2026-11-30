@@ -300,7 +300,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                 return DropdownButtonFormField<String>(
                   dropdownColor: const Color(0xFF1E1E1E),
                   style: const TextStyle(color: Colors.white),
-                  value: zones.contains(_selectedZone) ? _selectedZone : null,
+                  initialValue: zones.contains(_selectedZone) ? _selectedZone : null,
                   hint: const Text(
                     'اختر منطقتك',
                     style: TextStyle(color: Colors.white60),
