@@ -1,0 +1,107 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:image_picker/image_picker.dart';
+import '../utils/client_helpers.dart';
+import 'map_picker_screen.dart';
+import 'orders_history_screen.dart';
+
+class HomeOrderScreen extends StatefulWidget {
+  const HomeOrderScreen({super.key});
+  @override
+  State<HomeOrderScreen> createState() => _HomeOrderScreenState();
+}
+
+class _HomeOrderScreenState extends State<HomeOrderScreen> {
+  final _nameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _detailsCtrl = TextEditingController();
+  final _promoCtrl = TextEditingController();
+
+  String _selectedCategory = 'مطاعم';
+  String? _selectedZone;
+  LatLng _pickupLoc = const LatLng(30.0444, 31.2357);
+  LatLng _dropoffLoc = const LatLng(30.0444, 31.2357);
+  double _distanceKm = 1.0;
+
+  int _previousCompletedCount = 0;
+  double _promoPercent = 0.0;
+  double _promoFixed = 0.0;
+  String _promoMessage = '';
+  File? _prescriptionImage;
+  bool _isSubmitting = false;
+
+  final List<Map<String, dynamic>> _categories = [
+    {'title': 'مطاعم', 'icon': Icons.restaurant},
+    {'title': 'ماركت', 'icon': Icons.shopping_cart},
+    {'title': 'صيدليات', 'icon': Icons.local_pharmacy},
+    {'title': 'اطلب أي حاجة', 'icon': Icons.delivery_dining},
+    {'title': 'وصلني مشوار', 'icon': Icons.directions_car},
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _initSavedProfile();
+  }
+
+  Future<void> _initSavedProfile() async {
+    final data = await ClientHelpers.loadClientProfile();
+    if (!mounted) return;
+    setState(() {
+      _nameCtrl.text = data['name'] ?? '';
+      _phoneCtrl.text = data['phone'] ?? '';
+      if ((data['zone'] ?? '').isNotEmpty) _selectedZone = data['zone'];
+    });
+    if (_phoneCtrl.text.isNotEmpty) _refreshPreviousOrdersCount(_phoneCtrl.text);
+  }
+
+  Future<void> _refreshPreviousOrdersCount(String phone) async {
+    if (phone.trim().isEmpty) return;
+    try {
+      final isRide = _selectedCategory == 'وصلني مشوار';
+      final snap = await FirebaseFirestore.instance
+          .collection('orders')
+          .where('clientPhone', isEqualTo: phone.trim())
+          .where('orderType', isEqualTo: isRide ? 'ride' : 'normal')
+          .get();
+      final validOrders = snap.docs.where((d) => (d.data()['status'] ?? '') != 'cancelled').length;
+      if (mounted) setState(() => _previousCompletedCount = validOrders);
+    } catch (_) {}
+  }
+
+  Future<void> _openMap() async {
+    await ClientHelpers.playSound();
+    final isRide = _selectedCategory == 'وصلني مشوار';
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => MapPickerScreen(initialCenter: _dropoffLoc, isRide: isRide)),
+    );
+    if (result != null && mounted) {
+      setState(() {
+        _pickupLoc = result['pickup'];
+        _dropoffLoc = result['dropoff'];
+        _distanceKm = result['distanceKm'];
+      });
+    }
+  }
+
+  Future<void> _pickPrescription(ImageSource source) async {
+    await ClientHelpers.playSound();
+    try {
+      final picked = await ImagePicker().pickImage(source: source, imageQuality: 75);
+      if (picked != null && mounted) setState(() => _prescriptionImage = File(picked.path));
+    } catch (_) {}
+  }
+
+  Future<void> _applyPromoCode() async {
+    await ClientHelpers.playSound();
+    final res = await ClientHelpers.validatePromoCode(_promoCtrl.text);
+    if (!mounted) return;
+    setState(() {
+      _promoPercent = res['valid'] == true ? res['percent'] : 0;
+      _promoFixed = res['valid'] == true ? res['fixed'] : 0;
+      _promoMessage = res['message'];
+    });
+  }
