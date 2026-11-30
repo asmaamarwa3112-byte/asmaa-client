@@ -7,6 +7,28 @@ if os.path.exists("part1.txt") and os.path.exists("part2.txt"):
         with open("lib/screens/home_order_screen.dart", "w", encoding="utf-8") as out:
             out.write(f1.read() + "\n" + f2.read() + "\n" + p3)
 
+# 1. حذف flutter_ringtone_player من pubspec.yaml لمنع تعارض android-33
+if os.path.exists("pubspec.yaml"):
+    with open("pubspec.yaml", "r", encoding="utf-8") as f:
+        lines = f.readlines()
+    new_lines = [line for line in lines if "flutter_ringtone_player" not in line]
+    with open("pubspec.yaml", "w", encoding="utf-8") as f:
+        f.writelines(new_lines)
+
+# 2. استبدال أي استدعاء لـ flutter_ringtone_player في ملفات Dart بـ SystemSound
+for root_dir, _, files in os.walk("lib"):
+    for file in files:
+        if file.endswith(".dart"):
+            path = os.path.join(root_dir, file)
+            with open(path, "r", encoding="utf-8") as f:
+                content = f.read()
+            if "flutter_ringtone_player" in content:
+                content = content.replace("import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';", "import 'package:flutter/services.dart';")
+                content = re.sub(r"FlutterRingtonePlayer\(\)\.playNotification\(\);", "SystemSound.play(SystemSoundType.alert);", content)
+                content = re.sub(r"FlutterRingtonePlayer\.playNotification\(\);", "SystemSound.play(SystemSoundType.alert);", content)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(content)
+
 schema = "".join(["http", ":", "//", "schemas.", "android.", "com/", "apk/", "res/", "android"])
 
 manifest_content = f'''<?xml version="1.0" encoding="utf-8"?>
@@ -82,19 +104,3 @@ if os.path.exists("android/app/build.gradle.kts"):
         gt = gt.replace("plugins {", 'plugins {\n    id("com.google.gms.google-services")', 1)
     with open("android/app/build.gradle.kts", "w", encoding="utf-8") as f:
         f.write(gt)
-
-if os.path.exists("android/build.gradle.kts"):
-    with open("android/build.gradle.kts", "r", encoding="utf-8") as f:
-        rgt = f.read()
-    fix_subprojects = '''
-subprojects {
-    plugins.withId("com.android.library") {
-        extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
-            compileSdk = 36
-        }
-    }
-}
-'''
-    if "compileSdk = 36" not in rgt:
-        with open("android/build.gradle.kts", "w", encoding="utf-8") as f:
-            f.write(rgt + "\n" + fix_subprojects)
