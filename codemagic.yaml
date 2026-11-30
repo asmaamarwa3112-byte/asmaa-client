@@ -7,32 +7,20 @@ workflows:
         script: |
           cp pubspec.yaml pubspec_bkp.yaml
           cp -r lib lib_bkp
+          cp -r android/app/src/main/res/xml xml_bkp || true
+          cp android/app/src/main/AndroidManifest.xml manifest_bkp.xml || true
           flutter create --platforms=android --org com.asmaa --project-name client .
           mv pubspec_bkp.yaml pubspec.yaml
           rm -rf lib && mv lib_bkp lib
+          mkdir -p android/app/src/main/res/xml
+          cp -r xml_bkp/* android/app/src/main/res/xml/ || true
+          mv manifest_bkp.xml android/app/src/main/AndroidManifest.xml || true
           cp google-services.json android/app/google-services.json || true
           flutter pub get
-          dart run flutter_launcher_icons
-      - name: Configure Android App Name, Permissions & Firebase
+      - name: Configure Firebase & MinSDK
         script: |
           python3 -c '
-          import os, re
-          manifest = "android/app/src/main/AndroidManifest.xml"
-          with open(manifest, "r", encoding="utf-8") as f:
-              text = f.read()
-          text = re.sub(r"android:label=\"[^\"]*\"", "android:label=\"عميل أسماء المصطفى\"", text, count=1)
-          perms = """
-              <uses-permission android:name="android.permission.INTERNET"/>
-              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-              <uses-permission android:name="android.permission.CAMERA"/>
-              <uses-permission android:name="android.permission.CALL_PHONE"/>
-              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-          """
-          text = text.replace("<application", perms + "\n    <application", 1)
-          with open(manifest, "w", encoding="utf-8") as f:
-              f.write(text)
-
+          import os
           if os.path.exists("android/settings.gradle.kts"):
               with open("android/settings.gradle.kts", "r", encoding="utf-8") as f:
                   st = f.read()
