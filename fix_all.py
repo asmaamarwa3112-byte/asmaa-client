@@ -7,7 +7,7 @@ if os.path.exists("part1.txt") and os.path.exists("part2.txt"):
         with open("lib/screens/home_order_screen.dart", "w", encoding="utf-8") as out:
             out.write(f1.read() + "\n" + f2.read() + "\n" + p3)
 
-# 1. حذف flutter_ringtone_player من pubspec.yaml لمنع تعارض android-33
+# 1. حذف flutter_ringtone_player من pubspec.yaml
 if os.path.exists("pubspec.yaml"):
     with open("pubspec.yaml", "r", encoding="utf-8") as f:
         lines = f.readlines()
@@ -15,17 +15,16 @@ if os.path.exists("pubspec.yaml"):
     with open("pubspec.yaml", "w", encoding="utf-8") as f:
         f.writelines(new_lines)
 
-# 2. استبدال أي استدعاء لـ flutter_ringtone_player في ملفات Dart بـ SystemSound
+# 2. استبدال أي استدعاء لـ FlutterRingtonePlayer مهما كان بداخله
 for root_dir, _, files in os.walk("lib"):
     for file in files:
         if file.endswith(".dart"):
             path = os.path.join(root_dir, file)
             with open(path, "r", encoding="utf-8") as f:
                 content = f.read()
-            if "flutter_ringtone_player" in content:
+            if "flutter_ringtone_player" in content or "FlutterRingtonePlayer" in content:
                 content = content.replace("import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';", "import 'package:flutter/services.dart';")
-                content = re.sub(r"FlutterRingtonePlayer\(\)\.playNotification\(\);", "SystemSound.play(SystemSoundType.alert);", content)
-                content = re.sub(r"FlutterRingtonePlayer\.playNotification\(\);", "SystemSound.play(SystemSoundType.alert);", content)
+                content = re.sub(r"FlutterRingtonePlayer\(\)?\.play\w*\([^)]*\)", "SystemSound.play(SystemSoundType.alert)", content)
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(content)
 
@@ -105,5 +104,4 @@ if os.path.exists("android/app/build.gradle.kts"):
     with open("android/app/build.gradle.kts", "w", encoding="utf-8") as f:
         f.write(gt)
 
-# 3. تحديث المكتبات تلقائياً بعد حذف المكتبة القديمة
 os.system("flutter pub get")
