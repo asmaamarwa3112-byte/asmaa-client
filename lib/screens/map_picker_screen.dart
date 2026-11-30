@@ -287,7 +287,6 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                       ),
                     if (_firstDestination != null)
                       Marker(
-                      Marker(
                         point: _firstDestination!,
                         width: 45,
                         height: 45,
