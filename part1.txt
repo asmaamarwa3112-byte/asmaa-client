@@ -1,7 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
@@ -18,13 +18,11 @@ class HomeOrderScreen extends StatefulWidget {
 
 class _HomeOrderScreenState extends State<HomeOrderScreen> {
   final TextEditingController _detailsController = TextEditingController();
-  final TextEditingController _promoController = TextEditingController();
 
   String _selectedCategory = 'توصيل طلبات ومشتريات';
-  String _selectedZone = EgyptZones.priorityZones.first; // مدينة نصر - الحي الأول افتراضياً
+  String _selectedZone = EgyptZones.priorityZones.first;
   File? _prescriptionImage;
 
-  // بيانات المسار والمسافة القادمة من الخريطة
   double? _pickupLat;
   double? _pickupLng;
   String _pickupAddress = '';
@@ -37,7 +35,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   double _firstToLastKm = 0.0;
   double _totalDistanceKm = 0.0;
 
-  // التسعير والعروض التلقائية
   double _baseFare = 20.0;
   double _pricePerKm = 5.0;
   double _autoDiscountPercent = 0.0;
@@ -64,18 +61,11 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   @override
   void dispose() {
     _detailsController.dispose();
-    _promoController.dispose();
     super.dispose();
   }
 
-  /// الاستماع اللحظي لتسعيرة الإدارة وأي عرض ينزله المدير ليسمّع عند العميل أوتوماتيك
   void _listenToPricingAndAutoOffers() {
-    // 1. تسعيرة التوصيل الأساسية من الإدارة
-    FirebaseFirestore.instance
-        .collection('settings')
-        .doc('pricing')
-        .snapshots()
-        .listen((doc) {
+    FirebaseFirestore.instance.collection('settings').doc('pricing').snapshots().listen((doc) {
       if (doc.exists && doc.data() != null && mounted) {
         final d = doc.data()!;
         setState(() {
@@ -85,12 +75,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       }
     });
 
-    // 2. العروض الفعالة من الإدارة (تُطبّق تلقائياً عند العميل)
-    FirebaseFirestore.instance
-        .collection('offers')
-        .where('isActive', isEqualTo: true)
-        .snapshots()
-        .listen((snap) {
+    FirebaseFirestore.instance.collection('offers').where('isActive', isEqualTo: true).snapshots().listen((snap) {
       if (!mounted) return;
       if (snap.docs.isNotEmpty) {
         final offer = snap.docs.first.data();
@@ -98,11 +83,9 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         final double fixed = (offer['discountFixed'] as num?)?.toDouble() ?? 0.0;
         final String title = offer['title']?.toString() ?? 'عرض خاص من الإدارة';
 
-        // تشغيل نغمة تنبيه إذا نزل عرض جديد
         if (_activeOfferTitle != title) {
           ClientHelpers.playNotificationSound();
         }
-
         setState(() {
           _autoDiscountPercent = percent;
           _autoDiscountFixed = fixed;
@@ -118,7 +101,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     });
   }
 
-  /// حساب السعر النهائي شامل العروض التلقائية
   double get _finalCalculatedPrice {
     if (_totalDistanceKm <= 0) return 0.0;
     return ClientHelpers.calculateDeliveryPrice(
@@ -130,50 +112,32 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     );
   }
 
-  /// فتح نافذة بحث واختيار الزون (تدمج الزونات الأساسية + زونات الإدارة)
   void _openZoneSearchPicker(List<String> availableZones) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: const Color(0xFF1E1E1E),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) {
         String searchQuery = '';
         return StatefulBuilder(
           builder: (context, setModalState) {
-            final filtered = availableZones
-                .where((z) => z.toLowerCase().contains(searchQuery.toLowerCase()))
-                .toList();
-
+            final filtered = availableZones.where((z) => z.toLowerCase().contains(searchQuery.toLowerCase())).toList();
             return Directionality(
               textDirection: TextDirection.rtl,
               child: Padding(
-                padding: EdgeInsets.only(
-                  top: 16,
-                  left: 16,
-                  right: 16,
-                  bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-                ),
+                padding: EdgeInsets.only(top: 16, left: 16, right: 16, bottom: MediaQuery.of(context).viewInsets.bottom + 16),
                 child: SizedBox(
                   height: MediaQuery.of(context).size.height * 0.72,
                   child: Column(
                     children: [
-                      const Text(
-                        'اختر المنطقة / الزون (مصر بالكامل)',
-                        style: TextStyle(
-                          color: Colors.amber,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      const Text('اختر المنطقة / الزون (مصر بالكامل)', style: TextStyle(color: Colors.amber, fontSize: 16, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 10),
                       TextField(
                         autofocus: true,
                         style: const TextStyle(color: Colors.white),
                         decoration: InputDecoration(
-                          hintText: 'ابحث باسم المدينة أو الحي (مثال: مدينة نصر، التجمع، المنيب...)',
+                          hintText: 'ابحث باسم المدينة أو الحي...',
                           hintStyle: const TextStyle(color: Colors.grey, fontSize: 12),
                           prefixIcon: const Icon(Icons.search, color: Colors.amber),
                           filled: true,
@@ -192,21 +156,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                             final isSelected = zone == _selectedZone;
                             return ListTile(
                               dense: true,
-                              leading: Icon(
-                                Icons.location_city,
-                                color: isSelected ? Colors.amber : Colors.white54,
-                                size: 20,
-                              ),
-                              title: Text(
-                                zone,
-                                style: TextStyle(
-                                  color: isSelected ? Colors.amber : Colors.white,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                ),
-                              ),
-                              trailing: isSelected
-                                  ? const Icon(Icons.check_circle, color: Colors.amber, size: 18)
-                                  : null,
+                              leading: Icon(Icons.location_city, color: isSelected ? Colors.amber : Colors.white54, size: 20),
+                              title: Text(zone, style: TextStyle(color: isSelected ? Colors.amber : Colors.white, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
                               onTap: () {
                                 setState(() => _selectedZone = zone);
                                 Navigator.pop(ctx);
@@ -225,49 +176,3 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       },
     );
   }
-
-  /// فتح الخريطة لتحديد الوجهة الأولى والأخيرة وحساب المسافة
-  Future<void> _openMapPicker() async {
-    final result = await Navigator.push<Map<String, dynamic>>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => MapPickerScreen(
-          initialLocation: (_pickupLat != null && _pickupLng != null)
-              ? LatLng(_pickupLat!, _pickupLng!)
-              : null,
-        ),
-      ),
-    );
-
-    if (result != null && mounted) {
-      await ClientHelpers.playNotificationSound();
-      setState(() {
-        _pickupLat = result['pickupLat'];
-        _pickupLng = result['pickupLng'];
-        _pickupAddress = result['pickupAddress'] ?? '';
-        _dropoffLat = result['dropoffLat'];
-        _dropoffLng = result['dropoffLng'];
-        _dropoffAddress = result['dropoffAddress'] ?? '';
-        _captainLat = result['captainLat'];
-        _captainLng = result['captainLng'];
-        _captainToFirstKm = (result['captainToFirstKm'] as num?)?.toDouble() ?? 0.0;
-        _firstToLastKm = (result['firstToLastKm'] as num?)?.toDouble() ?? 0.0;
-        _totalDistanceKm = (result['distance'] as num?)?.toDouble() ?? 0.0;
-      });
-    }
-  }
-
-  /// اختيار صورة روشتة أو طلب
-  Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 75);
-    if (picked != null && mounted) {
-      setState(() => _prescriptionImage = File(picked.path));
-    }
-  }
-
-  /// إرسال الطلب إلى Firebase ليتزامن فوراً مع الكابتن والإدارة
-  Future<void> _submitOrder() async {
-    if (_pickupLat == null || _dropoffLat == null || _totalDistanceKm <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
