@@ -1,0 +1,18 @@
+            SizedBox(
+              width: double.infinity,
+              height: 54,
+              child: ElevatedButton.icon(
+                onPressed: _isSubmitting ? null : _sendOrder,
+                icon: const Icon(Icons.send),
+                label: _isSubmitting
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Text('تأكيد وإرسال الطلب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE65100), foregroundColor: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
