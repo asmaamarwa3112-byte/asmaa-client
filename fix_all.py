@@ -1,4 +1,5 @@
 import os
+import re
 
 if os.path.exists("part1.txt") and os.path.exists("part2.txt"):
     p3 = open("part3.txt", "r", encoding="utf-8").read() if os.path.exists("part3.txt") else ""
@@ -73,6 +74,10 @@ if os.path.exists("android/app/build.gradle.kts"):
     with open("android/app/build.gradle.kts", "r", encoding="utf-8") as f:
         gt = f.read()
     gt = gt.replace("flutter.minSdkVersion", "24")
+    gt = gt.replace("flutter.compileSdkVersion", "36")
+    gt = gt.replace("flutter.targetSdkVersion", "36")
+    gt = re.sub(r"compileSdk\s*=\s*\d+", "compileSdk = 36", gt)
+    gt = re.sub(r"targetSdk\s*=\s*\d+", "targetSdk = 36", gt)
     if "google-services" not in gt:
         gt = gt.replace("plugins {", 'plugins {\n    id("com.google.gms.google-services")', 1)
     with open("android/app/build.gradle.kts", "w", encoding="utf-8") as f:
