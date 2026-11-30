@@ -201,7 +201,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('تم إرسال طلبك بنجاح! التكلفة: ${fare['finalPrice']} ج.م'),
+          content: Text('تم إرسال طلبك بنجاح: ${fare['finalPrice']} ج.م'),
           backgroundColor: Colors.green,
         ),
       );
@@ -217,6 +217,52 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  Widget _buildZoneSelector() {
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance.collection('zones').snapshots(),
+      builder: (context, snapshot) {
+        final List<String> zones = [];
+        if (snapshot.hasData) {
+          for (var d in snapshot.data!.docs) {
+            final map = d.data() as Map<String, dynamic>;
+            if (map['name'] != null) {
+              zones.add(map['name'].toString());
+            }
+          }
+        }
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E1E1E),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: Colors.grey.shade700),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              isExpanded: true,
+              dropdownColor: const Color(0xFF1E1E1E),
+              style: const TextStyle(color: Colors.white),
+              value: zones.contains(_selectedZone) ? _selectedZone : null,
+              hint: const Text(
+                'اختر منطقتك',
+                style: TextStyle(color: Colors.white60),
+              ),
+              items: zones.map((z) {
+                return DropdownMenuItem<String>(
+                  value: z,
+                  child: Text(z),
+                );
+              }).toList(),
+              onChanged: (val) {
+                setState(() => _selectedZone = val);
+              },
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -268,41 +314,3 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFE65100), Color(0xFFFF8F00)],
-                ),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                bannerMsg,
-                style: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold),
-              ),
-            ),
-            const SizedBox(height: 14),
-            StreamBuilder<QuerySnapshot>(
-              stream:
-                  FirebaseFirestore.instance.collection('zones').snapshots(),
-              builder: (context, snapshot) {
-                final zones = snapshot.data?.docs
-                        .map((d) => (d.data() as Map)['name'].toString())
-                        .toList() ??
-                    [];
-                return DropdownButtonFormField<String>(
-                  dropdownColor: const Color(0xFF1E1E1E),
-                  style: const TextStyle(color: Colors.white),
-                  initialValue: zones.contains(_selectedZone) ? _selectedZone : null,
-                  hint: const Text(
-                    'اختر منطقتك',
-                    style: TextStyle(color: Colors.white60),
-                  ),
-                  decoration: InputDecoration(
