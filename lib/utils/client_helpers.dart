@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
-import 'package:audioplayers/audioplayers.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
@@ -8,7 +9,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class ClientHelpers {
-  static final AudioPlayer _audioPlayer = AudioPlayer();
   static bool isSoundEnabled = true;
 
   // رقم دعم العملاء المعتمد (واتساب)
@@ -20,7 +20,6 @@ class ClientHelpers {
     try {
       final prefs = await SharedPreferences.getInstance();
       isSoundEnabled = prefs.getBool('client_sound_enabled') ?? true;
-      await _audioPlayer.setReleaseMode(ReleaseMode.stop);
     } catch (_) {}
   }
 
@@ -38,28 +37,46 @@ class ClientHelpers {
     return isSoundEnabled;
   }
 
-  /// تشغيل نغمة الإشعارات والطلبات (يعمل بملف الصوت + صوت النظام لضمان عدم الصمت أبداً)
+  /// تشغيل نغمة التنبيه والاهتزاز (مدمج في النظام بدون مكتبات خارجية تسبب أخطاء Build)
   static Future<void> playNotificationSound({
-    String assetName = 'sounds/notification.mp3',
+    String assetName = '',
     bool forceTest = false,
   }) async {
     if (!isSoundEnabled && !forceTest) return;
-
     try {
-      // 1. اهتزاز خفيف + صوت النظام الفوري
       await HapticFeedback.heavyImpact();
       await SystemSound.play(SystemSoundType.alert);
+      await Future.delayed(const Duration(milliseconds: 180));
+      await SystemSound.play(SystemSoundType.click);
+    } catch (_) {}
+  }
 
-      // 2. تشغيل ملف الصوت من مجلد assets
-      await _audioPlayer.stop();
-      await _audioPlayer.setVolume(1.0);
-      await _audioPlayer.play(AssetSource(assetName));
-    } catch (_) {
-      // في حال عدم وجود الملف في assets يظل صوت النظام والاهتزاز يعملان
-      try {
-        await SystemSound.play(SystemSoundType.click);
-      } catch (_) {}
-    }
+  /// دالة متوافقة مع الاستدعاءات القديمة في orders_history_screen و client_main_layout
+  static Future<void> playSound([String? type]) async {
+    await playNotificationSound();
+  }
+
+  /// دالة متوافقة مع الاستدعاءات القديمة لجلب بيانات العميل
+  static Future<Map<String, dynamic>> loadClientProfile() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        final doc = await FirebaseFirestore.instance
+            .collection('clients')
+            .doc(user.uid)
+            .get();
+        if (doc.exists && doc.data() != null) {
+          return doc.data()!;
+        }
+        return {
+          'uid': user.uid,
+          'name': user.displayName ?? 'عميل',
+          'email': user.email ?? '',
+          'phone': '',
+        };
+      }
+    } catch (_) {}
+    return {'name': 'عميل', 'phone': '', 'email': ''};
   }
 
   /// فتح محادثة واتساب مباشرة مع رقم الدعم الفني 01275232580
@@ -99,15 +116,14 @@ class ClientHelpers {
   /// حساب المسافة الفعلية على الطرق (OSRM) بداية من موقع الكابتن -> الوجهة الأولى -> الوجهة الأخيرة
   static Future<Map<String, dynamic>> calculateFullTripRoute({
     LatLng? captainLocation,
-    required LatLng firstDestination, // نقطة الاستلام / الوجهة الأولى
-    required LatLng lastDestination,  // نقطة التسليم / الوجهة الأخيرة
+    required LatLng firstDestination,
+    required LatLng lastDestination,
   }) async {
     double captainToFirstKm = 0.0;
     double firstToLastKm = 0.0;
     List<LatLng> routePoints = [];
 
     try {
-      // بناء إحداثيات المسار بالترتيب: الكابتن (إن وجد) -> الوجهة الأولى -> الوجهة الأخيرة
       final List<LatLng> waypoints = [];
       if (captainLocation != null) {
         waypoints.add(captainLocation);
@@ -128,24 +144,23 @@ class ClientHelpers {
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         if (data['routes'] != null && (data['routes'] as List).isNotEmpty) {
-          final route = data['routes'][0];
+          final route = data['routes'];
           final legs = route['legs'] as List;
 
           if (captainLocation != null && legs.length >= 2) {
-            captainToFirstKm = (legs[0]['distance'] as num) / 1000.0;
-            firstToLastKm = (legs[1]['distance'] as num) / 1000.0;
+            captainToFirstKm = (legs['distance'] as num) / 1000.0;
+            firstToLastKm = (legs['distance'] as num) / 1000.0;
           } else if (legs.isNotEmpty) {
-            firstToLastKm = (legs[0]['distance'] as num) / 1000.0;
+            firstToLastKm = (legs['distance'] as num) / 1000.0;
           }
 
           final coords = route['geometry']['coordinates'] as List;
           routePoints = coords
-              .map((c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))
+              .map((c) => LatLng((c as num).toDouble(), (c as num).toDouble()))
               .toList();
         }
       }
     } catch (_) {
-      // في حال تعذر الاتصال بخادم الخرائط نستخدم الحساب التقريبي الدقيق
       if (captainLocation != null) {
         captainToFirstKm = calculateApproxRoadDistanceKm(captainLocation, firstDestination);
       }
@@ -191,7 +206,7 @@ class ClientHelpers {
     if (discountFixed > 0) {
       rawPrice = rawPrice - discountFixed;
     }
-    if (rawPrice < 15.0) rawPrice = 15.0; // الحد الأدنى للتوصيل
+    if (rawPrice < 15.0) rawPrice = 15.0;
     return rawPrice.ceilToDouble();
   }
 }
