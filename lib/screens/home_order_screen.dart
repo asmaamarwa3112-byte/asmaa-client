@@ -73,7 +73,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
           .where('orderType', isEqualTo: isRide ? 'ride' : 'normal')
           .get();
 
-      // احتساب الطلبات غير الملغية فقط
       final validOrders = snap.docs
           .where((d) => (d.data()['status'] ?? '') != 'cancelled')
           .length;
@@ -272,7 +271,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // شريط الترحيب والخصومات
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(12),
@@ -291,8 +289,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               ),
             ),
             const SizedBox(height: 14),
-
-            // اختيار المنطقة من Firebase
             StreamBuilder<QuerySnapshot>(
               stream:
                   FirebaseFirestore.instance.collection('zones').snapshots(),
@@ -304,3 +300,5 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                 return DropdownButtonFormField<String>(
                   dropdownColor: const Color(0xFF1E1E1E),
                   style: const TextStyle(color: Colors.white),
+                  value: zones.contains(_selectedZone) ? _selectedZone : null,
+                  hint: const Text('اختر منطقتك من القائمة',
