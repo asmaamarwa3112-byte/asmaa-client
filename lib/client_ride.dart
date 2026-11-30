@@ -217,10 +217,3 @@ class _OrderConfirmScreenState extends State<OrderConfirmScreen> {
     );
   }
 }
-
-class MyOrdersScreen extends StatelessWidget {
-  final String uid;
-  const MyOrdersScreen({super.key, required this.uid});
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
