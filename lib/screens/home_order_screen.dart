@@ -116,7 +116,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر فتح الكاميرا/الصور: $e')),
+          SnackBar(content: Text('تعذر فتح الكاميرا: $e')),
         );
       }
     }
@@ -189,7 +189,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'clientPreviousOrders': _previousCompletedCount,
         'promoCodeUsed': _promoCtrl.text.trim().toUpperCase(),
         'estimatedPrice': fare['finalPrice'],
-        'paymentMethod': 'نقدي (كاش)',
+        'paymentMethod': 'نقدي',
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
       });
@@ -201,8 +201,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-              'تم إرسال طلبك بنجاح! التكلفة: ${fare['finalPrice']} ج.م (${fare['paymentMethod']})'),
+          content: Text('تم إرسال طلبك بنجاح! التكلفة: ${fare['finalPrice']} ج.م'),
           backgroundColor: Colors.green,
         ),
       );
@@ -231,17 +230,21 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       promoFixed: _promoFixed,
     );
 
+    final int remRides = (2 - _previousCompletedCount).clamp(0, 2);
+    final int remOrders = (3 - _previousCompletedCount).clamp(0, 3);
+    final String bannerMsg = isRide
+        ? 'خصم 10% تلقائي لأول مشوارين - متبقي: $remRides'
+        : 'خصم 15% تلقائي لأول 3 طلبات - متبقي: $remOrders';
+
     return Scaffold(
       backgroundColor: const Color(0xFF121212),
       appBar: AppBar(
-        title: const Text('أسماء المصطفى',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text('أسماء المصطفى'),
         backgroundColor: const Color(0xFF1E1E1E),
         foregroundColor: const Color(0xFFFFB300),
         actions: [
           IconButton(
             icon: const Icon(Icons.map_outlined),
-            tooltip: 'الخريطة',
             onPressed: _openMap,
           ),
           IconButton(
@@ -255,7 +258,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.receipt_long),
-            tooltip: 'طلباتي',
             onPressed: () {
               ClientHelpers.playSound();
               Navigator.push(
@@ -281,9 +283,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
-                isRide
-                    ? 'خصم 10% تلقائي لأول مشوارين! (متبقي لك: ${(2 - _previousCompletedCount).clamp(0, 2)} مشاوير)'
-                    : 'خصم 15% تلقائي لأول 3 طلبات! (متبقي لك: ${(3 - _previousCompletedCount).clamp(0, 3)} طلبات)',
+                bannerMsg,
                 style: const TextStyle(
                     color: Colors.white, fontWeight: FontWeight.bold),
               ),
@@ -301,4 +301,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   dropdownColor: const Color(0xFF1E1E1E),
                   style: const TextStyle(color: Colors.white),
                   value: zones.contains(_selectedZone) ? _selectedZone : null,
-                  hint: const Text('اختر منطقتك من القائمة',
+                  hint: const Text(
+                    'اختر منطقتك',
+                    style: TextStyle(color: Colors.white60),
+                  ),
+                  decoration: InputDecoration(
