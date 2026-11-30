@@ -1,137 +1,197 @@
+import 'dart:convert';
 import 'dart:math';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
+import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class ClientHelpers {
-  static bool soundEnabled = true;
+  static final AudioPlayer _audioPlayer = AudioPlayer();
+  static bool isSoundEnabled = true;
 
-  // 1. نغمة تنبيه مسموعة حقيقية
-  static Future<void> playSound({bool isSuccess = false}) async {
-    if (!soundEnabled) return;
+  // رقم دعم العملاء المعتمد (واتساب)
+  static const String supportPhone = '01275232580';
+  static const String supportWhatsAppInternational = '201275232580';
+
+  /// تهيئة إعدادات الصوت عند فتح التطبيق
+  static Future<void> initSoundSettings() async {
     try {
-      await SystemSound.play(SystemSoundType.click);
-      if (isSuccess) {
-        await FlutterRingtonePlayer().playNotification(asAlarm: false);
-      }
+      final prefs = await SharedPreferences.getInstance();
+      isSoundEnabled = prefs.getBool('client_sound_enabled') ?? true;
+      await _audioPlayer.setReleaseMode(ReleaseMode.stop);
     } catch (_) {}
   }
 
-  // 2. حفظ واسترجاع بيانات العميل محلياً
-  static Future<void> saveClientProfile({
-    required String name,
-    required String phone,
-    String? zone,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('client_name', name);
-    await prefs.setString('client_phone', phone);
-    if (zone != null) await prefs.setString('client_zone', zone);
-  }
-
-  static Future<Map<String, String>> loadClientProfile() async {
-    final prefs = await SharedPreferences.getInstance();
-    return {
-      'name': prefs.getString('client_name') ?? '',
-      'phone': prefs.getString('client_phone') ?? '',
-      'zone': prefs.getString('client_zone') ?? '',
-    };
-  }
-
-  // 3. حساب المسافة بالكيلومتر
-  static double calculateDistanceKm(
-      double lat1, double lon1, double lat2, double lon2) {
-    const p = 0.017453292519943295;
-    final a = 0.5 -
-        cos((lat2 - lat1) * p) / 2 +
-        cos(lat1 * p) * cos(lat2 * p) * (1 - cos((lon2 - lon1) * p)) / 2;
-    return 12742 * asin(sqrt(a));
-  }
-
-  // 4. التحقق من كود الخصم من Firebase (promo_codes)
-  static Future<Map<String, dynamic>> validatePromoCode(String code) async {
-    final cleanCode = code.trim().toUpperCase();
-    if (cleanCode.isEmpty) {
-      return {'valid': false, 'message': 'أدخل كود الخصم أولاً'};
-    }
+  /// تبديل حالة الصوت (تفعيل / كتم) مع تشغيل نغمة تأكيد فورية
+  static Future<bool> toggleSound() async {
+    isSoundEnabled = !isSoundEnabled;
     try {
-      final snap = await FirebaseFirestore.instance
-          .collection('promo_codes')
-          .where('code', isEqualTo: cleanCode)
-          .where('isActive', isEqualTo: true)
-          .limit(1)
-          .get();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('client_sound_enabled', isSoundEnabled);
+    } catch (_) {}
 
-      if (snap.docs.isEmpty) {
-        return {'valid': false, 'message': 'كود الخصم غير صحيح أو منتهي'};
-      }
-      final data = snap.docs.first.data();
-      final double percent = (data['discountPercent'] ?? 0).toDouble();
-      final double fixed = (data['discountAmount'] ?? 0).toDouble();
-      return {
-        'valid': true,
-        'percent': percent,
-        'fixed': fixed,
-        'message': percent > 0
-            ? 'تم تطبيق خصم ${percent.toInt()}% بنجاح!'
-            : 'تم تطبيق خصم ${fixed.toInt()} ج.م بنجاح!',
-      };
-    } catch (e) {
-      return {'valid': false, 'message': 'تعذر التحقق من الكود: $e'};
+    if (isSoundEnabled) {
+      await playNotificationSound(forceTest: true);
+    }
+    return isSoundEnabled;
+  }
+
+  /// تشغيل نغمة الإشعارات والطلبات (يعمل بملف الصوت + صوت النظام لضمان عدم الصمت أبداً)
+  static Future<void> playNotificationSound({
+    String assetName = 'sounds/notification.mp3',
+    bool forceTest = false,
+  }) async {
+    if (!isSoundEnabled && !forceTest) return;
+
+    try {
+      // 1. اهتزاز خفيف + صوت النظام الفوري
+      await HapticFeedback.heavyImpact();
+      await SystemSound.play(SystemSoundType.alert);
+
+      // 2. تشغيل ملف الصوت من مجلد assets
+      await _audioPlayer.stop();
+      await _audioPlayer.setVolume(1.0);
+      await _audioPlayer.play(AssetSource(assetName));
+    } catch (_) {
+      // في حال عدم وجود الملف في assets يظل صوت النظام والاهتزاز يعملان
+      try {
+        await SystemSound.play(SystemSoundType.click);
+      } catch (_) {}
     }
   }
 
-  // 5. التسعيرة الموحدة + خصم أول طلبات/مشاوير + كود الخصم
-  static Map<String, dynamic> calculateFare({
-    required String orderType, // 'ride' لـ وصلني مشوار | 'normal' لباقي الطلبات
-    required double distanceKm,
-    int previousOrdersCount = 0,
-    double promoPercent = 0.0,
-    double promoFixed = 0.0,
-  }) {
-    int billedKm = distanceKm <= 0 ? 1 : distanceKm.ceil();
-    double basePrice = 0.0;
-    double autoDiscount = 0.0;
-    String autoDiscountLabel = '';
+  /// فتح محادثة واتساب مباشرة مع رقم الدعم الفني 01275232580
+  static Future<void> openSupportWhatsApp({String? customMessage}) async {
+    final msg = Uri.encodeComponent(
+      customMessage ?? 'السلام عليكم، أحتاج مساعدة بخصوص طلبي في تطبيق أسماء المصطفى.',
+    );
+    final whatsappUri = Uri.parse('https://wa.me');
+    final telUri = Uri.parse('tel:$supportPhone');
 
-    if (orderType == 'ride') {
-      // وصلني مشوار: 25 ج.م لأول 3 كم + 5 ج.م لأي كم إضافي
-      basePrice = billedKm <= 3 ? 25.0 : 25.0 + ((billedKm - 3) * 5.0);
-      // خصم 10% لأول مشوارين
-      if (previousOrdersCount < 2) {
-        autoDiscount = basePrice * 0.10;
-        autoDiscountLabel = 'خصم 10% لأول مشوارين';
+    if (await canLaunchUrl(whatsappUri)) {
+      await launchUrl(whatsappUri, mode: LaunchMode.externalApplication);
+    } else if (await canLaunchUrl(telUri)) {
+      await launchUrl(telUri);
+    }
+  }
+
+  /// حساب المسافة الجغرافية المباشرة بالكيلومتر (مع معامل انحناء الطرق في مصر 1.25)
+  static double calculateApproxRoadDistanceKm(LatLng p1, LatLng p2) {
+    const double earthRadius = 6371.0;
+    final double dLat = _degToRad(p2.latitude - p1.latitude);
+    final double dLon = _degToRad(p2.longitude - p1.longitude);
+
+    final double a = sin(dLat / 2) * sin(dLat / 2) +
+        cos(_degToRad(p1.latitude)) *
+            cos(_degToRad(p2.latitude)) *
+            sin(dLon / 2) *
+            sin(dLon / 2);
+
+    final double c = 2 * atan2(sqrt(a), sqrt(1 - a));
+    final double straightKm = earthRadius * c;
+    return double.parse((straightKm * 1.25).toStringAsFixed(2));
+  }
+
+  static double _degToRad(double deg) => deg * (pi / 180.0);
+
+  /// حساب المسافة الفعلية على الطرق (OSRM) بداية من موقع الكابتن -> الوجهة الأولى -> الوجهة الأخيرة
+  static Future<Map<String, dynamic>> calculateFullTripRoute({
+    LatLng? captainLocation,
+    required LatLng firstDestination, // نقطة الاستلام / الوجهة الأولى
+    required LatLng lastDestination,  // نقطة التسليم / الوجهة الأخيرة
+  }) async {
+    double captainToFirstKm = 0.0;
+    double firstToLastKm = 0.0;
+    List<LatLng> routePoints = [];
+
+    try {
+      // بناء إحداثيات المسار بالترتيب: الكابتن (إن وجد) -> الوجهة الأولى -> الوجهة الأخيرة
+      final List<LatLng> waypoints = [];
+      if (captainLocation != null) {
+        waypoints.add(captainLocation);
       }
-    } else {
-      // باقي الطلبات: 40 ج.م أساسي + 3 ج.م لأي كم إضافي
-      basePrice = billedKm <= 1 ? 40.0 : 40.0 + ((billedKm - 1) * 3.0);
-      // خصم 15% لأول 3 طلبات
-      if (previousOrdersCount < 3) {
-        autoDiscount = basePrice * 0.15;
-        autoDiscountLabel = 'خصم 15% لأول 3 طلبات';
+      waypoints.add(firstDestination);
+      waypoints.add(lastDestination);
+
+      final coordsString = waypoints
+          .map((p) => '${p.longitude},${p.latitude}')
+          .join(';');
+
+      final url = Uri.parse(
+        'https://project-osrm.org',
+      );
+
+      final response = await http.get(url).timeout(const Duration(seconds: 6));
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        if (data['routes'] != null && (data['routes'] as List).isNotEmpty) {
+          final route = data['routes'][0];
+          final legs = route['legs'] as List;
+
+          if (captainLocation != null && legs.length >= 2) {
+            captainToFirstKm = (legs[0]['distance'] as num) / 1000.0;
+            firstToLastKm = (legs[1]['distance'] as num) / 1000.0;
+          } else if (legs.isNotEmpty) {
+            firstToLastKm = (legs[0]['distance'] as num) / 1000.0;
+          }
+
+          final coords = route['geometry']['coordinates'] as List;
+          routePoints = coords
+              .map((c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))
+              .toList();
+        }
       }
+    } catch (_) {
+      // في حال تعذر الاتصال بخادم الخرائط نستخدم الحساب التقريبي الدقيق
+      if (captainLocation != null) {
+        captainToFirstKm = calculateApproxRoadDistanceKm(captainLocation, firstDestination);
+      }
+      firstToLastKm = calculateApproxRoadDistanceKm(firstDestination, lastDestination);
+      routePoints = [
+        if (captainLocation != null) captainLocation,
+        firstDestination,
+        lastDestination,
+      ];
     }
 
-    double afterAuto = basePrice - autoDiscount;
-    double promoDiscount = 0.0;
-    if (promoPercent > 0) {
-      promoDiscount = afterAuto * (promoPercent / 100.0);
-    } else if (promoFixed > 0) {
-      promoDiscount = promoFixed;
+    if (firstToLastKm == 0.0) {
+      if (captainLocation != null) {
+        captainToFirstKm = calculateApproxRoadDistanceKm(captainLocation, firstDestination);
+      }
+      firstToLastKm = calculateApproxRoadDistanceKm(firstDestination, lastDestination);
     }
 
-    double finalPrice = (afterAuto - promoDiscount);
-    if (finalPrice < 10) finalPrice = 10; // حد أدنى آمن
+    final double totalDistanceKm = double.parse(
+      (captainToFirstKm + firstToLastKm).toStringAsFixed(2),
+    );
 
     return {
-      'billedKm': billedKm,
-      'basePrice': basePrice.ceilToDouble(),
-      'autoDiscount': autoDiscount.floorToDouble(),
-      'autoDiscountLabel': autoDiscountLabel,
-      'promoDiscount': promoDiscount.floorToDouble(),
-      'finalPrice': finalPrice.ceilToDouble(),
-      'paymentMethod': 'نقدي (كاش)',
+      'captainToFirstKm': double.parse(captainToFirstKm.toStringAsFixed(2)),
+      'firstToLastKm': double.parse(firstToLastKm.toStringAsFixed(2)),
+      'totalDistanceKm': totalDistanceKm,
+      'routePoints': routePoints,
     };
+  }
+
+  /// حساب التسعيرة بناءً على المسافة الإجمالية وإعدادات التسعير من الإدارة
+  static double calculateDeliveryPrice({
+    required double totalDistanceKm,
+    double baseFare = 20.0,
+    double pricePerKm = 5.0,
+    double discountPercent = 0.0,
+    double discountFixed = 0.0,
+  }) {
+    double rawPrice = baseFare + (totalDistanceKm * pricePerKm);
+    if (discountPercent > 0) {
+      rawPrice = rawPrice - (rawPrice * (discountPercent / 100.0));
+    }
+    if (discountFixed > 0) {
+      rawPrice = rawPrice - discountFixed;
+    }
+    if (rawPrice < 15.0) rawPrice = 15.0; // الحد الأدنى للتوصيل
+    return rawPrice.ceilToDouble();
   }
 }
