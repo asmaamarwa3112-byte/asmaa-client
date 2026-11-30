@@ -4,7 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'main.dart';
 import 'client_screens.dart';
-
+export 'client_orders.dart';
 class RideBookingWidget extends StatefulWidget {
   final String uid, zone;
   final Map<String, dynamic> user;
