@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'client_auth_screen.dart';
 import 'client_main_layout.dart';
 
 class ClientSplashScreen extends StatefulWidget {
@@ -31,14 +29,9 @@ class _ClientSplashScreenState extends State<ClientSplashScreen> {
     await Future.delayed(const Duration(seconds: 2));
     if (!mounted) return;
 
-    final user = FirebaseAuth.instance.currentUser;
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(
-        builder: (_) => user != null
-            ? const ClientMainLayout()
-            : ClientAuthScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const ClientMainLayout()),
     );
   }
 
