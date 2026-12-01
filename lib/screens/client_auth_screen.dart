@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../utils/client_helpers.dart';
 import 'client_main_layout.dart';
 
@@ -53,6 +54,88 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
     );
   }
 
+  Future<void> _signInWithGoogle() async {
+    setState(() => _isLoading = true);
+    try {
+      final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) {
+        setState(() => _isLoading = false);
+        return;
+      }
+      final googleAuth = await googleUser.authentication;
+      final cred = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      final userCred = await FirebaseAuth.instance.signInWithCredential(cred);
+      final user = userCred.user!;
+      final db = FirebaseFirestore.instance;
+      final docRef = db.collection('clients').doc(user.uid);
+      final existing = await docRef.get();
+
+      String savedPhone = existing.data()?['phone']?.toString() ?? '';
+      if (!existing.exists) {
+        final data = {
+          'uid': user.uid,
+          'name': user.displayName ?? googleUser.displayName ?? 'عميل جوجل',
+          'phone': '',
+          'email': user.email ?? googleUser.email,
+          'realEmail': user.email ?? googleUser.email,
+          'role': 'client',
+          'walletBalance': 0.0,
+          'isActive': true,
+          'createdAt': FieldValue.serverTimestamp(),
+        };
+        await docRef.set(data);
+        await db.collection('users').doc(user.uid).set(data, SetOptions(merge: true));
+      }
+      if (savedPhone.isEmpty && mounted) {
+        await _askPhoneAfterGoogle(user.uid);
+      }
+      await ClientHelpers.playNotificationSound();
+      if (mounted) {
+        Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const ClientMainLayout()), (_) => false);
+      }
+    } catch (_) {
+      _showSnack('تعذر الدخول بحساب Google، تأكد من تفعيل SHA-1 في Firebase.', isError: true);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+  Future<void> _askPhoneAfterGoogle(String uid) async {
+    final phoneCtrl = TextEditingController();
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF1E1E1E),
+          title: const Text('أكمل رقم هاتفك للتوصيل', style: TextStyle(color: Colors.amber, fontSize: 16)),
+          content: TextField(
+            controller: phoneCtrl,
+            keyboardType: TextInputType.phone,
+            style: const TextStyle(color: Colors.white),
+            decoration: const InputDecoration(hintText: '01xxxxxxxxx', hintStyle: TextStyle(color: Colors.grey)),
+          ),
+          actions: [
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
+              onPressed: () async {
+                final clean = phoneCtrl.text.trim().replaceAll(RegExp(r'[^0-9]'), '');
+                if (clean.length < 10) return;
+                await FirebaseFirestore.instance.collection('clients').doc(uid).set({'phone': clean}, SetOptions(merge: true));
+                await FirebaseFirestore.instance.collection('users').doc(uid).set({'phone': clean}, SetOptions(merge: true));
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('حفظ ومتابعة', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _submitAuth() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
@@ -95,11 +178,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
       }
       await ClientHelpers.playNotificationSound();
       if (mounted) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const ClientMainLayout()),
-          (route) => false,
-        );
+        Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const ClientMainLayout()), (_) => false);
       }
     } on FirebaseAuthException catch (e) {
       String msg = 'بيانات الدخول غير صحيحة.';
@@ -234,10 +313,21 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                 key: _formKey,
                 child: Column(
                   children: [
-                    const Icon(Icons.delivery_dining, size: 75, color: Colors.amber),
-                    const SizedBox(height: 12),
+                    const Icon(Icons.delivery_dining, size: 70, color: Colors.amber),
+                    const SizedBox(height: 10),
                     const Text('أسماء المصطفى للتوصيل', style: TextStyle(color: Colors.amber, fontSize: 22, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.amber), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                        onPressed: _isLoading ? null : _signInWithGoogle,
+                        icon: const Icon(Icons.g_mobiledata, color: Colors.amber, size: 30),
+                        label: const Text('الدخول السريع بضغطة واحدة عبر Google', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                    const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Text('أو باستخدام الهاتف / البريد', style: TextStyle(color: Colors.white54, fontSize: 12))),
                     if (!_isLoginMode) ...[
                       TextFormField(controller: _nameController, style: const TextStyle(color: Colors.white), decoration: _dec('الاسم بالكامل', Icons.person), validator: (v) => (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null),
                       const SizedBox(height: 12),
@@ -253,14 +343,12 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                       controller: _passwordController,
                       obscureText: _obscurePassword,
                       style: const TextStyle(color: Colors.white),
-                      decoration: _dec('كلمة السر', Icons.lock).copyWith(
-                        suffixIcon: IconButton(icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, color: Colors.grey), onPressed: () => setState(() => _obscurePassword = !_obscurePassword)),
-                      ),
+                      decoration: _dec('كلمة السر', Icons.lock).copyWith(suffixIcon: IconButton(icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, color: Colors.grey), onPressed: () => setState(() => _obscurePassword = !_obscurePassword))),
                       validator: (v) => (v == null || v.length < 6) ? '6 أحرف على الأقل' : null,
                     ),
                     if (_isLoginMode)
                       Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _showForgotPasswordDialog, child: const Text('نسيت كلمة السر؟', style: TextStyle(color: Colors.amber)))),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     SizedBox(
                       width: double.infinity,
                       height: 50,
@@ -270,23 +358,3 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                         child: _isLoading ? const CircularProgressIndicator(color: Colors.black) : Text(_isLoginMode ? 'دخول' : 'تسجيل', style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.bold)),
                       ),
                     ),
-                    TextButton(onPressed: () => setState(() => _isLoginMode = !_isLoginMode), child: Text(_isLoginMode ? 'ليس لديك حساب؟ سجل الآن' : 'لديك حساب؟ دخول', style: const TextStyle(color: Colors.white70))),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  InputDecoration _dec(String label, IconData icon) => InputDecoration(
-    labelText: label,
-    labelStyle: const TextStyle(color: Colors.white70),
-    prefixIcon: Icon(icon, color: Colors.amber),
-    filled: true,
-    fillColor: const Color(0xFF1E1E1E),
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-  );
-}
