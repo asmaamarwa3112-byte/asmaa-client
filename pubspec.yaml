@@ -12,6 +12,9 @@ dependencies:
   firebase_core: ^3.6.0
   firebase_auth: ^5.3.1
   cloud_firestore: ^5.4.4
+  firebase_storage: ^12.3.2
+  google_sign_in: ^6.2.1
+  http: ^1.2.2
   permission_handler: ^11.3.1
   flutter_map: ^7.0.2
   latlong2: ^0.9.1
