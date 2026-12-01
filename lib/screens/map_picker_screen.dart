@@ -117,7 +117,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
       }
     } catch (_) {
       _reverseGeocode(_currentCenter);
- }
+ }}
       Future<void> _reverseGeocode(LatLng point) async {
     try {
       final api = 'https://bigdatacloud.net'
