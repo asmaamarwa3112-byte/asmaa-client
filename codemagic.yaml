@@ -1,7 +1,6 @@
 workflows:
   android-client-workflow:
     name: Build Asmaa Client APK
-    instance_type: linux_x2
     max_build_duration: 60
     scripts:
       - name: Setup Flutter Project
