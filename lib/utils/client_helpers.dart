@@ -191,22 +191,43 @@ class ClientHelpers {
     };
   }
 
-  /// حساب التسعيرة بناءً على المسافة الإجمالية وإعدادات التسعير من الإدارة
+    /// حساب التسعيرة بدقة:
+  /// - وصلني مشوار: 25 ج.م لأول 3 كم + 5 ج.م لكل كم إضافي
+  /// - باقي الطلبات: 40 ج.م لأول 5 كم + 3 ج.م لكل كم إضافي
   static double calculateDeliveryPrice({
     required double totalDistanceKm,
-    double baseFare = 20.0,
-    double pricePerKm = 5.0,
+    bool isRideService = false,
     double discountPercent = 0.0,
     double discountFixed = 0.0,
   }) {
-    double rawPrice = baseFare + (totalDistanceKm * pricePerKm);
+    double rawPrice = 0.0;
+
+    if (isRideService) {
+      // فئة وصلني مشوار
+      if (totalDistanceKm <= 3.0) {
+        rawPrice = 25.0;
+      } else {
+        rawPrice = 25.0 + ((totalDistanceKm - 3.0) * 5.0);
+      }
+    } else {
+      // أي طلب آخر
+      if (totalDistanceKm <= 5.0) {
+        rawPrice = 40.0;
+      } else {
+        rawPrice = 40.0 + ((totalDistanceKm - 5.0) * 3.0);
+      }
+    }
+
     if (discountPercent > 0) {
       rawPrice = rawPrice - (rawPrice * (discountPercent / 100.0));
     }
     if (discountFixed > 0) {
       rawPrice = rawPrice - discountFixed;
     }
-    if (rawPrice < 15.0) rawPrice = 15.0;
+
+    final double minPrice = isRideService ? 25.0 : 40.0;
+    if (rawPrice < minPrice) rawPrice = minPrice;
+
     return rawPrice.ceilToDouble();
   }
 }
