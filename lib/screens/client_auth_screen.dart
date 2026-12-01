@@ -237,8 +237,26 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                               _showSnack('تأكد من صحة البريد الإلكتروني وحاول مرة أخرى.', isError: true);
                             }
                           },
-                    child: isSending
+                                child: isSending
                         ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
                         : const Text('إرسال الرسالة', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
                   ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
+  void _showSnack(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? Colors.redAccent : Colors.green,
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
