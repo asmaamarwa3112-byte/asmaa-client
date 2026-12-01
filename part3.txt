@@ -6,9 +6,10 @@
         backgroundColor: const Color(0xFF121212),
         appBar: AppBar(
           backgroundColor: const Color(0xFF1E1E1E),
-          title: const Text('أسماء المصطفى للتوصيل', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.amber)),
+          title: const Text('أسماء المصطفى', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.amber)),
           actions: [
             IconButton(
+              tooltip: 'النغمات',
               icon: Icon(ClientHelpers.isSoundEnabled ? Icons.volume_up : Icons.volume_off, color: ClientHelpers.isSoundEnabled ? Colors.amber : Colors.grey),
               onPressed: () async {
                 final enabled = await ClientHelpers.toggleSound();
@@ -21,8 +22,23 @@
               },
             ),
             IconButton(
+              tooltip: 'واتساب الدعم 01275232580',
               icon: const Icon(Icons.support_agent, color: Colors.greenAccent),
               onPressed: () => ClientHelpers.openSupportWhatsApp(),
+            ),
+            IconButton(
+              tooltip: 'تسجيل الخروج',
+              icon: const Icon(Icons.logout, color: Colors.redAccent),
+              onPressed: () async {
+                await FirebaseAuth.instance.signOut();
+                if (mounted) {
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
+                    (route) => false,
+                  );
+                }
+              },
             ),
           ],
         ),
@@ -47,6 +63,40 @@
                     ],
                   ),
                 ),
+
+              // اختيار نوع الطلب (يشمل وصلني مشوار بتسعيرة مختلفة)
+              const Text('اختر نوع الخدمة:', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E1E1E),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _isRideService ? Colors.cyanAccent : Colors.grey.shade800),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _selectedCategory,
+                    dropdownColor: const Color(0xFF1E1E1E),
+                    isExpanded: true,
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                    onChanged: (val) {
+                      if (val != null) setState(() => _selectedCategory = val);
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _isRideService
+                    ? 'تسعيرة وصلني مشوار: 25 ج.م لأول 3 كم + 5 ج.م لكل كم إضافي'
+                    : 'تسعيرة التوصيل: 40 ج.م لأول 5 كم + 3 ج.م لكل كم إضافي',
+                style: TextStyle(color: _isRideService ? Colors.cyanAccent : Colors.amber, fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+
+              // اختيار المنطقة / الزون
               const Text('اختر المنطقة / الزون:', style: TextStyle(color: Colors.white70, fontSize: 13)),
               const SizedBox(height: 6),
               StreamBuilder<QuerySnapshot>(
@@ -83,6 +133,8 @@
                 },
               ),
               const SizedBox(height: 14),
+
+              // زر الخريطة
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF1E1E1E),
@@ -97,6 +149,7 @@
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                 ),
               ),
+
               if (_totalDistanceKm > 0) ...[
                 const SizedBox(height: 10),
                 Container(
@@ -125,25 +178,8 @@
                 ),
               ],
               const SizedBox(height: 14),
-              const Text('نوع الطلب:', style: TextStyle(color: Colors.white70, fontSize: 13)),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(color: const Color(0xFF1E1E1E), borderRadius: BorderRadius.circular(12)),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _selectedCategory,
-                    dropdownColor: const Color(0xFF1E1E1E),
-                    isExpanded: true,
-                    style: const TextStyle(color: Colors.white),
-                    items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                    onChanged: (val) {
-                      if (val != null) setState(() => _selectedCategory = val);
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
+
+              // تفاصيل الطلب
               TextField(
                 controller: _detailsController,
                 maxLines: 3,
@@ -157,32 +193,12 @@
                 ),
               ),
               const SizedBox(height: 12),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: Colors.grey.shade700),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                onPressed: _pickImage,
-                icon: const Icon(Icons.camera_alt, color: Colors.amber),
-                label: Text(_prescriptionImage != null ? 'تم إرفاق الصورة بنجاح' : 'إرفاق صورة روشتة أو طلب (اختياري)', style: const TextStyle(color: Colors.white70)),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.amber,
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                onPressed: _isSubmitting ? null : _submitOrder,
-                child: _isSubmitting
-                    ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.black))
-                    : const Text('تأكيد وإرسال الطلب الآن', style: TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+
+              // خانة الكاميرا لرفع الفواتير + المعرض
+              const Text('رفع صورة الفاتورة أو الروشتة:', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
