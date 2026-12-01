@@ -4,6 +4,7 @@
       MaterialPageRoute(
         builder: (_) => MapPickerScreen(
           initialLocation: (_pickupLat != null && _pickupLng != null) ? LatLng(_pickupLat!, _pickupLng!) : null,
+          isRideService: _isRideService,
         ),
       ),
     );
@@ -26,11 +27,21 @@
     }
   }
 
-  Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 45, maxWidth: 800);
-    if (picked != null && mounted) {
-      setState(() => _prescriptionImage = File(picked.path));
+  /// التقاط صورة الفاتورة بالكاميرا أو اختيارها من المعرض
+  Future<void> _pickInvoiceImage(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(source: source, imageQuality: 45, maxWidth: 800);
+      if (picked != null && mounted) {
+        setState(() => _invoiceImage = File(picked.path));
+        await ClientHelpers.playNotificationSound();
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تأكد من السماح للتطبيق بصلاحية الكاميرا والصور.'), backgroundColor: Colors.orange),
+        );
+      }
     }
   }
 
@@ -42,9 +53,9 @@
       return;
     }
 
-    if (_detailsController.text.trim().isEmpty && _prescriptionImage == null) {
+    if (_detailsController.text.trim().isEmpty && _invoiceImage == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('يرجى كتابة تفاصيل الطلب أو إرفاق صورة.'), backgroundColor: Colors.orange),
+        const SnackBar(content: Text('يرجى كتابة تفاصيل الطلب أو تصوير الفاتورة.'), backgroundColor: Colors.orange),
       );
       return;
     }
@@ -65,8 +76,8 @@
       }
 
       String imageBase64 = '';
-      if (_prescriptionImage != null) {
-        final bytes = await _prescriptionImage!.readAsBytes();
+      if (_invoiceImage != null) {
+        final bytes = await _invoiceImage!.readAsBytes();
         imageBase64 = base64Encode(bytes);
       }
 
@@ -75,6 +86,7 @@
         'clientName': clientName,
         'clientPhone': clientPhone,
         'category': _selectedCategory,
+        'isRideService': _isRideService,
         'zone': _selectedZone,
         'details': _detailsController.text.trim(),
         'imageBase64': imageBase64,
@@ -101,7 +113,7 @@
       if (mounted) {
         setState(() {
           _detailsController.clear();
-          _prescriptionImage = null;
+          _invoiceImage = null;
           _pickupLat = null;
           _dropoffLat = null;
           _totalDistanceKm = 0.0;
