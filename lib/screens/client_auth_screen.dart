@@ -222,23 +222,159 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
             decoration: const InputDecoration(hintText: '6 أرقام'),
           ),
           actions: [
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
-              onPressed: () async {
-                try {
-                  final cred = PhoneAuthProvider.credential(
-                    verificationId: verificationId,
-                    smsCode: codeCtrl.text.trim(),
-                  );
-                  await FirebaseAuth.instance.signInWithCredential(cred);
-                  if (mounted) {
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(builder: (_) => const ClientMainLayout()),
-                      (route) => false,
+            .
+                          ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
+                onPressed: () async {
+                  try {
+                    final cred = PhoneAuthProvider.credential(
+                      verificationId: verificationId,
+                      smsCode: codeCtrl.text.trim(),
                     );
+                    await FirebaseAuth.instance.signInWithCredential(cred);
+                    if (mounted) {
+                      Navigator.pushAndRemoveUntil(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ClientMainLayout()),
+                        (route) => false,
+                      );
+                    }
+                  } catch (_) {
+                    _showSnack('الكود غير صحيح، حاول مرة أخرى.', isError: true);
                   }
-                } catch (_) {
-                  _showSnack('الكود غير صحيح، حاول مرة أخرى.', isError: true);
-                }
-              },
+                },
+                child: const Text('تأكيد الدخول', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showSnack(String msg, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), backgroundColor: isError ? Colors.redAccent : Colors.green),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF121212),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Icon(Icons.local_shipping_rounded, size: 70, color: Colors.amber),
+                    const SizedBox(height: 10),
+                    const Text('أسماء المصطفى للتوصيل', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 20),
+                    if (_isLoginMode)
+                      TextFormField(
+                        controller: _loginIdController,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'رقم الهاتف أو البريد الإلكتروني (Gmail)',
+                          prefixIcon: const Icon(Icons.person_outline, color: Colors.amber),
+                          filled: true,
+                          fillColor: const Color(0xFF1E1E1E),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        validator: (v) => (v == null || v.trim().isEmpty) ? 'مطلوب' : null,
+                      )
+                    else ...[
+                      TextFormField(
+                        controller: _nameController,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'الاسم الكامل',
+                          prefixIcon: const Icon(Icons.badge_outlined, color: Colors.amber),
+                          filled: true,
+                          fillColor: const Color(0xFF1E1E1E),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        validator: (v) => (v == null || v.trim().length < 3) ? 'أدخل الاسم' : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _phoneController,
+                        keyboardType: TextInputType.phone,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'رقم الهاتف',
+                          prefixIcon: const Icon(Icons.phone_android, color: Colors.amber),
+                          filled: true,
+                          fillColor: const Color(0xFF1E1E1E),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        validator: (v) => (v == null || v.trim().length < 10) ? 'أدخل رقم هاتف صحيح' : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'البريد الإلكتروني (اختياري)',
+                          prefixIcon: const Icon(Icons.email_outlined, color: Colors.amber),
+                          filled: true,
+                          fillColor: const Color(0xFF1E1E1E),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _passwordController,
+                      obscureText: _obscurePassword,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        labelText: 'كلمة السر',
+                        prefixIcon: const Icon(Icons.lock_outline, color: Colors.amber),
+                        suffixIcon: IconButton(
+                          icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, color: Colors.grey),
+                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                        ),
+                        filled: true,
+                        fillColor: const Color(0xFF1E1E1E),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      validator: (v) => (v == null || v.length < 6) ? '6 أحرف على الأقل' : null,
+                    ),
+                    if (_isLoginMode)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: _showForgotPasswordDialog,
+                          child: const Text('هل نسيت كلمة السر؟', style: TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                    const SizedBox(height: 14),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(backgroundColor: Colors.amber, padding: const EdgeInsets.symmetric(vertical: 14)),
+                      onPressed: _isLoading ? null : _submitAuth,
+                      child: Text(_isLoading ? 'جاري التحميل...' : (_isLoginMode ? 'تسجيل الدخول' : 'إنشاء حساب جديد'), style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.bold)),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _isLoginMode = !_isLoginMode),
+                      child: Text(_isLoginMode ? 'ليس لديك حساب؟ أنشئ حساباً جديداً' : 'لديك حساب بالفعل؟ سجّل الدخول', style: const TextStyle(color: Colors.white70)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
