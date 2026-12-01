@@ -191,8 +191,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                   TextButton(
                     onPressed: () => Navigator.pop(ctx),
                     child: const Text('إلغاء', style: TextStyle(color: Colors.grey)),
-                  ),
-                  ElevatedButton(
+                                    ElevatedButton(
                     style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
                     onPressed: isSending
                         ? null
@@ -202,13 +201,9 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                               _showSnack('يرجى إدخال البريد الإلكتروني أو رقم الهاتف', isError: true);
                               return;
                             }
-
                             setDialogState(() => isSending = true);
-
                             try {
                               String targetEmail = input;
-
-                              // إذا أدخل العميل رقم الهاتف نبحث عن بريده الحقيقي في قاعدة البيانات
                               if (!input.contains('@')) {
                                 final cleanPhone = input.replaceAll(RegExp(r'[^0-9]'), '');
                                 final snap = await FirebaseFirestore.instance
@@ -216,7 +211,6 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                                     .where('phone', isEqualTo: cleanPhone)
                                     .limit(1)
                                     .get();
-
                                 if (snap.docs.isNotEmpty) {
                                   final data = snap.docs.first.data();
                                   targetEmail = (data['realEmail'] != null &&
@@ -225,15 +219,26 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                                       : (data['email'] ?? '');
                                 }
                               }
-
                               if (targetEmail.contains('@') &&
                                   !targetEmail.endsWith('@asmaaclient.com')) {
                                 await FirebaseAuth.instance
                                     .sendPasswordResetEmail(email: targetEmail);
                                 if (ctx.mounted) Navigator.pop(ctx);
-                                _showSnack(
-                                  'تم إرسال رسالة استعادة كلمة السر إلى ($targetEmail). راجع البريد الوارد أو الرسائل غير المرغوب فيها (Spam).',
-                                );
+                                _showSnack('تم إرسال رسالة استعادة كلمة السر إلى ($targetEmail)');
                               } else {
                                 if (ctx.mounted) Navigator.pop(ctx);
-                                _showSnack(
+                                _showSnack('جاري تحويلك للدعم الفني لاستعادة حسابك...', isError: true);
+                                await ClientHelpers.openSupportWhatsApp(
+                                  customMessage: 'السلام عليكم، نسيت كلمة السر لحسابي المسجل برقم: $input',
+                                );
+                              }
+                            } catch (e) {
+                              setDialogState(() => isSending = false);
+                              _showSnack('تأكد من صحة البريد الإلكتروني وحاول مرة أخرى.', isError: true);
+                            }
+                          },
+                    child: isSending
+                        ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+                        : const Text('إرسال الرسالة', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                  ),
+
