@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../utils/client_helpers.dart';
 import 'client_auth_screen.dart';
@@ -138,6 +139,60 @@ class _MoreAndSupportTab extends StatefulWidget {
 }
 
 class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
+  Future<void> _showShareQrDialog() async {
+    await ClientHelpers.playSound();
+    String appLink = 'https://asmaadelivery.app';
+    try {
+      final doc = await FirebaseFirestore.instance.collection('app_config').doc('master').get();
+      if (doc.exists &&
+          doc.data()?['clientAppDownloadUrl'] != null &&
+          doc.data()!['clientAppDownloadUrl'].toString().isNotEmpty) {
+        appLink = doc.data()!['clientAppDownloadUrl'].toString();
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF1E1E1E),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Text(
+            'امسح الكود (Scan Me)',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.amber, fontSize: 17, fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'وجّه كاميرا الهاتف الآخر نحو الكود لتحميل تطبيق أسماء المصطفى للتوصيل فوراً:',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+                child: QrImageView(data: appLink, version: QrVersions.auto, size: 190.0),
+              ),
+              const SizedBox(height: 10),
+              const Text('Scan Me • أسماء المصطفى', style: TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إغلاق', style: TextStyle(color: Colors.amber)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _editPhoneDialog(String uid, String currentPhone) async {
     final ctrl = TextEditingController(text: currentPhone);
     await showDialog(
@@ -204,7 +259,6 @@ class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
       }
     }
   }
-
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
@@ -330,6 +384,15 @@ class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
               },
             ),
           ),
+          Card(
+            color: const Color(0xFF1E1E1E),
+            child: ListTile(
+              leading: const Icon(Icons.qr_code_2, color: Colors.amber, size: 28),
+              title: const Text('شارك التطبيق (Scan Me - QR Code)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              subtitle: const Text('انقل التطبيق لهاتف آخر بسهولة بمسح الكود', style: TextStyle(color: Colors.white60)),
+              onTap: _showShareQrDialog,
+            ),
+          ),
           const Card(
             color: Color(0xFF1E1E1E),
             child: ListTile(
@@ -338,3 +401,19 @@ class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
               subtitle: Text('أسرع خدمة توصيل ومشاوير في منطقتك — الإصدار 1.0', style: TextStyle(color: Colors.white60)),
             ),
           ),
+          const SizedBox(height: 16),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red.shade800,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: _logout,
+            icon: const Icon(Icons.logout, color: Colors.white),
+            label: const Text('تسجيل الخروج', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+}
