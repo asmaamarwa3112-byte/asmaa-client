@@ -191,7 +191,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                   TextButton(
                     onPressed: () => Navigator.pop(ctx),
                     child: const Text('إلغاء', style: TextStyle(color: Colors.grey)),
-                          )       
+                          ),    
                     ElevatedButton(
                     style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
                     onPressed: isSending
