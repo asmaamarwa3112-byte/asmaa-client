@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import '../utils/client_helpers.dart';
 import '../utils/egypt_zones.dart';
+import 'client_auth_screen.dart';
 import 'map_picker_screen.dart';
 
 class HomeOrderScreen extends StatefulWidget {
@@ -21,7 +22,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
   String _selectedCategory = 'توصيل طلبات ومشتريات';
   String _selectedZone = EgyptZones.priorityZones.first;
-  File? _prescriptionImage;
+  File? _invoiceImage;
 
   double? _pickupLat;
   double? _pickupLng;
@@ -35,8 +36,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   double _firstToLastKm = 0.0;
   double _totalDistanceKm = 0.0;
 
-  double _baseFare = 20.0;
-  double _pricePerKm = 5.0;
   double _autoDiscountPercent = 0.0;
   double _autoDiscountFixed = 0.0;
   String _activeOfferTitle = '';
@@ -45,17 +44,20 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
   final List<String> _categories = [
     'توصيل طلبات ومشتريات',
+    'وصلني مشوار',
     'صيدلية وروشتة طبية',
     'مطاعم وأغذية',
     'سوبر ماركت وبقالة',
     'أوراق وطرود سريعة',
-    'مشوار خاص / أخرى',
+    'أخرى',
   ];
+
+  bool get _isRideService => _selectedCategory == 'وصلني مشوار';
 
   @override
   void initState() {
     super.initState();
-    _listenToPricingAndAutoOffers();
+    _listenToAutoOffers();
   }
 
   @override
@@ -64,17 +66,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     super.dispose();
   }
 
-  void _listenToPricingAndAutoOffers() {
-    FirebaseFirestore.instance.collection('settings').doc('pricing').snapshots().listen((doc) {
-      if (doc.exists && doc.data() != null && mounted) {
-        final d = doc.data()!;
-        setState(() {
-          _baseFare = (d['baseFare'] as num?)?.toDouble() ?? 20.0;
-          _pricePerKm = (d['pricePerKm'] as num?)?.toDouble() ?? 5.0;
-        });
-      }
-    });
-
+  void _listenToAutoOffers() {
     FirebaseFirestore.instance.collection('offers').where('isActive', isEqualTo: true).snapshots().listen((snap) {
       if (!mounted) return;
       if (snap.docs.isNotEmpty) {
@@ -105,8 +97,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     if (_totalDistanceKm <= 0) return 0.0;
     return ClientHelpers.calculateDeliveryPrice(
       totalDistanceKm: _totalDistanceKm,
-      baseFare: _baseFare,
-      pricePerKm: _pricePerKm,
+      isRideService: _isRideService,
       discountPercent: _autoDiscountPercent,
       discountFixed: _autoDiscountFixed,
     );
