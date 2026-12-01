@@ -155,14 +155,14 @@ class ClientHelpers {
             firstToLastKm = (legs[0]['distance'] as num) / 1000.0;
           }
 
-          final coords = route['geometry']['coordinates'] as List;
+                    final coords = route['geometry']['coordinates'] as List;
           routePoints = coords
               .map((c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))
               .toList();
         }
+      }
+    } catch (_) {
 
-      if (captainLocation != null) {
-        captainToFirstKm = calculateApproxRoadDistanceKm(captainLocation, firstDestination);
       }
       firstToLastKm = calculateApproxRoadDistanceKm(firstDestination, lastDestination);
       routePoints = [
