@@ -136,31 +136,31 @@ class ClientHelpers {
           .join(';');
 
       final url = Uri.parse(
-        'https://project-osrm.org',
+                'https://project-osrm.org',
       );
 
       final response = await http.get(url).timeout(const Duration(seconds: 6));
 
       if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        if (data['routes'] != null && (data['routes'] as List).isNotEmpty) {
-          final route = data['routes'];
+          final data = json.decode(response.body);
+        final routes = data['routes'] as List?;
+        if (routes != null && routes.isNotEmpty) {
+          final route = routes[0];
           final legs = route['legs'] as List;
 
           if (captainLocation != null && legs.length >= 2) {
-            captainToFirstKm = (legs['distance'] as num) / 1000.0;
-            firstToLastKm = (legs['distance'] as num) / 1000.0;
+            captainToFirstKm = (legs[0]['distance'] as num) / 1000.0;
+            firstToLastKm = (legs[1]['distance'] as num) / 1000.0;
           } else if (legs.isNotEmpty) {
-            firstToLastKm = (legs['distance'] as num) / 1000.0;
+            firstToLastKm = (legs[0]['distance'] as num) / 1000.0;
           }
 
           final coords = route['geometry']['coordinates'] as List;
           routePoints = coords
-              .map((c) => LatLng((c as num).toDouble(), (c as num).toDouble()))
+              .map((c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))
               .toList();
         }
-      }
-    } catch (_) {
+
       if (captainLocation != null) {
         captainToFirstKm = calculateApproxRoadDistanceKm(captainLocation, firstDestination);
       }
