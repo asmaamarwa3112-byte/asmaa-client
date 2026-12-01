@@ -154,11 +154,51 @@ class _MoreAndSupportTab extends StatelessWidget {
                   style: TextStyle(color: Colors.white)),
               subtitle: const Text('للدعم الفني والشكاوى والاقتراحات',
                   style: TextStyle(color: Colors.white60)),
-              onTap: () async {
-                await ClientHelpers.playSound();
-                final uri = Uri(scheme: 'tel', path: '01000000000');
-                if (await canLaunchUrl(uri)) await launchUrl(uri);
-              },
+                      onTap: () async {
+          await ClientHelpers.playSound();
+          if (!context.mounted) return;
+          showModalBottomSheet(
+            context: context,
+            backgroundColor: const Color(0xFF1E1E1E),
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+            ),
+            builder: (ctx) => Directionality(
+              textDirection: TextDirection.rtl,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'تواصل مع الدعم الفني (01275232580)',
+                      style: TextStyle(color: Colors.amber, fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 12),
+                    ListTile(
+                      leading: const Icon(Icons.chat, color: Colors.greenAccent),
+                      title: const Text('مراسلة عبر واتساب', style: TextStyle(color: Colors.white)),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        ClientHelpers.openSupportWhatsApp();
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.phone_in_talk, color: Colors.amber),
+                      title: const Text('اتصال هاتفي مباشر', style: TextStyle(color: Colors.white)),
+                      onTap: () async {
+                        Navigator.pop(ctx);
+                        final uri = Uri(scheme: 'tel', path: '01275232580');
+                        if (await canLaunchUrl(uri)) await launchUrl(uri);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+
             ),
           ),
           const Card(
