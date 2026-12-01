@@ -1,140 +1,122 @@
-  Future<void> _sendOrder() async {
-    await ClientHelpers.playSound();
-    final name = _nameCtrl.text.trim();
-    final phone = _phoneCtrl.text.trim();
-    final details = _detailsCtrl.text.trim();
-    if (name.isEmpty || phone.isEmpty || details.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل الاسم والهاتف وتفاصيل الطلب'), backgroundColor: Colors.red));
+  Future<void> _openMapPicker() async {
+    final result = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MapPickerScreen(
+          initialLocation: (_pickupLat != null && _pickupLng != null) ? LatLng(_pickupLat!, _pickupLng!) : null,
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      await ClientHelpers.playNotificationSound();
+      setState(() {
+        _pickupLat = result['pickupLat'];
+        _pickupLng = result['pickupLng'];
+        _pickupAddress = result['pickupAddress'] ?? '';
+        _dropoffLat = result['dropoffLat'];
+        _dropoffLng = result['dropoffLng'];
+        _dropoffAddress = result['dropoffAddress'] ?? '';
+        _captainLat = result['captainLat'];
+        _captainLng = result['captainLng'];
+        _captainToFirstKm = (result['captainToFirstKm'] as num?)?.toDouble() ?? 0.0;
+        _firstToLastKm = (result['firstToLastKm'] as num?)?.toDouble() ?? 0.0;
+        _totalDistanceKm = (result['distance'] as num?)?.toDouble() ?? 0.0;
+      });
+    }
+  }
+
+  Future<void> _pickImage() async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 45, maxWidth: 800);
+    if (picked != null && mounted) {
+      setState(() => _prescriptionImage = File(picked.path));
+    }
+  }
+
+  Future<void> _submitOrder() async {
+    if (_pickupLat == null || _dropoffLat == null || _totalDistanceKm <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('يرجى تحديد الوجهة الأولى والأخيرة على الخريطة أولاً.'), backgroundColor: Colors.orange),
+      );
       return;
     }
-    setState(() => _isSubmitting = true);
-    try {
-      await ClientHelpers.saveClientProfile(name: name, phone: phone, zone: _selectedZone);
-      await _refreshPreviousOrdersCount(phone);
-      final isRide = _selectedCategory == 'وصلني مشوار';
-      final fare = ClientHelpers.calculateFare(
-        orderType: isRide ? 'ride' : 'normal',
-        distanceKm: _distanceKm,
-        previousOrdersCount: _previousCompletedCount,
-        promoPercent: _promoPercent,
-        promoFixed: _promoFixed,
+
+    if (_detailsController.text.trim().isEmpty && _prescriptionImage == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('يرجى كتابة تفاصيل الطلب أو إرفاق صورة.'), backgroundColor: Colors.orange),
       );
-      await FirebaseFirestore.instance.collection('orders').add({
-        'clientName': name, 'clientPhone': phone, 'category': _selectedCategory,
-        'orderType': isRide ? 'ride' : 'normal', 'zone': _selectedZone ?? 'عام',
-        'details': details, 'hasPrescriptionPhoto': _prescriptionImage != null,
-        'storeLat': _pickupLoc.latitude, 'storeLng': _pickupLoc.longitude,
-        'clientLat': _dropoffLoc.latitude, 'clientLng': _dropoffLoc.longitude,
-        'distanceKm': _distanceKm, 'clientPreviousOrders': _previousCompletedCount,
-        'promoCodeUsed': _promoCtrl.text.trim().toUpperCase(),
-        'estimatedPrice': fare['finalPrice'], 'paymentMethod': 'نقدي',
-        'status': 'pending', 'createdAt': FieldValue.serverTimestamp(),
-      });
-      await ClientHelpers.playSound(isSuccess: true);
-      _detailsCtrl.clear();
-      setState(() => _prescriptionImage = null);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم الإرسال: ${fare['finalPrice']} ج.م'), backgroundColor: Colors.green));
-      Navigator.push(context, MaterialPageRoute(builder: (_) => const OrdersHistoryScreen()));
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      String clientName = user?.displayName ?? 'عميل';
+      String clientPhone = '';
+
+      if (user != null) {
+        final clientDoc = await FirebaseFirestore.instance.collection('clients').doc(user.uid).get();
+        if (clientDoc.exists && clientDoc.data() != null) {
+          clientName = clientDoc.data()!['name'] ?? clientName;
+          clientPhone = clientDoc.data()!['phone'] ?? '';
+        }
+      }
+
+      String imageBase64 = '';
+      if (_prescriptionImage != null) {
+        final bytes = await _prescriptionImage!.readAsBytes();
+        imageBase64 = base64Encode(bytes);
+      }
+
+      final orderData = {
+        'clientId': user?.uid ?? '',
+        'clientName': clientName,
+        'clientPhone': clientPhone,
+        'category': _selectedCategory,
+        'zone': _selectedZone,
+        'details': _detailsController.text.trim(),
+        'imageBase64': imageBase64,
+        'pickupLat': _pickupLat,
+        'pickupLng': _pickupLng,
+        'pickupAddress': _pickupAddress,
+        'dropoffLat': _dropoffLat,
+        'dropoffLng': _dropoffLng,
+        'dropoffAddress': _dropoffAddress,
+        'captainStartLat': _captainLat,
+        'captainStartLng': _captainLng,
+        'captainToFirstKm': _captainToFirstKm,
+        'firstToLastKm': _firstToLastKm,
+        'distance': _totalDistanceKm,
+        'price': _finalCalculatedPrice,
+        'appliedOffer': _activeOfferTitle,
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      };
+
+      await FirebaseFirestore.instance.collection('orders').add(orderData);
+      await ClientHelpers.playNotificationSound();
+
+      if (mounted) {
+        setState(() {
+          _detailsController.clear();
+          _prescriptionImage = null;
+          _pickupLat = null;
+          _dropoffLat = null;
+          _totalDistanceKm = 0.0;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم إرسال طلبك بنجاح! جاري البحث عن أقرب كابتن...'), backgroundColor: Colors.green),
+        );
+      }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('حدث خطأ أثناء إرسال الطلب، حاول مرة أخرى.'), backgroundColor: Colors.redAccent),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
-
-  @override
-  Widget build(BuildContext context) {
-    final isRide = _selectedCategory == 'وصلني مشوار';
-    final fare = ClientHelpers.calculateFare(
-      orderType: isRide ? 'ride' : 'normal', distanceKm: _distanceKm,
-      previousOrdersCount: _previousCompletedCount, promoPercent: _promoPercent, promoFixed: _promoFixed,
-    );
-    final rem = isRide ? (2 - _previousCompletedCount).clamp(0, 2) : (3 - _previousCompletedCount).clamp(0, 3);
-    final banner = isRide ? 'خصم 10% لأول مشوارين - متبقي: $rem' : 'خصم 15% لأول 3 طلبات - متبقي: $rem';
-
-    return Scaffold(
-      backgroundColor: const Color(0xFF121212),
-      appBar: AppBar(
-        title: const Text('أسماء المصطفى'),
-        backgroundColor: const Color(0xFF1E1E1E),
-        foregroundColor: const Color(0xFFFFB300),
-        actions: [
-          IconButton(icon: const Icon(Icons.map_outlined), onPressed: _openMap),
-          IconButton(icon: Icon(ClientHelpers.soundEnabled ? Icons.volume_up : Icons.volume_off), onPressed: () => setState(() => ClientHelpers.soundEnabled = !ClientHelpers.soundEnabled)),
-          IconButton(icon: const Icon(Icons.receipt_long), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OrdersHistoryScreen()))),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          children: [
-            Container(width: double.infinity, padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFE65100), borderRadius: BorderRadius.circular(10)), child: Text(banner, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
-            const SizedBox(height: 12),
-            StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance.collection('zones').snapshots(),
-              builder: (context, snapshot) {
-                final zones = snapshot.data?.docs.map((d) => (d.data() as Map)['name'].toString()).toList() ?? [];
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(color: const Color(0xFF1E1E1E), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.grey.shade700)),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      isExpanded: true, dropdownColor: const Color(0xFF1E1E1E), style: const TextStyle(color: Colors.white),
-                      value: zones.contains(_selectedZone) ? _selectedZone : null,
-                      hint: const Text('اختر منطقتك', style: TextStyle(color: Colors.white60)),
-                      items: zones.map((z) => DropdownMenuItem(value: z, child: Text(z))).toList(),
-                      onChanged: (val) => setState(() => _selectedZone = val),
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 90,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal, itemCount: _categories.length,
-                itemBuilder: (context, idx) {
-                  final cat = _categories[idx];
-                  final sel = _selectedCategory == cat['title'];
-                  return GestureDetector(
-                    onTap: () { ClientHelpers.playSound(); setState(() => _selectedCategory = cat['title']); _refreshPreviousOrdersCount(_phoneCtrl.text); },
-                    child: Container(
-                      width: 90, margin: const EdgeInsets.only(left: 8),
-                      decoration: BoxDecoration(color: sel ? const Color(0xFFE65100) : const Color(0xFF1E1E1E), borderRadius: BorderRadius.circular(12)),
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Icon(cat['icon'], color: sel ? Colors.white : const Color(0xFFFFB300)),
-                        const SizedBox(height: 4),
-                        Text(cat['title'], style: const TextStyle(color: Colors.white, fontSize: 12)),
-                      ]),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(width: double.infinity, height: 48, child: ElevatedButton.icon(onPressed: _openMap, icon: const Icon(Icons.my_location), label: Text('تحديد الموقع - ${_distanceKm.toStringAsFixed(1)} كم'), style: ElevatedButton.styleFrom(backgroundColor: Colors.blueGrey.shade800, foregroundColor: Colors.white))),
-            const SizedBox(height: 10),
-            TextField(controller: _nameCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'اسم العميل', filled: true, fillColor: Color(0xFF1E1E1E))),
-            const SizedBox(height: 10),
-            TextField(controller: _phoneCtrl, keyboardType: TextInputType.phone, onChanged: _refreshPreviousOrdersCount, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'رقم الهاتف', filled: true, fillColor: Color(0xFF1E1E1E))),
-            const SizedBox(height: 10),
-            TextField(controller: _detailsCtrl, maxLines: 2, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'تفاصيل الطلب والعنوان', filled: true, fillColor: Color(0xFF1E1E1E))),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: OutlinedButton.icon(onPressed: () => _pickPrescription(ImageSource.camera), icon: const Icon(Icons.camera_alt, color: Color(0xFFFFB300)), label: const Text('تصوير روشتة', style: TextStyle(color: Colors.white)))),
-              const SizedBox(width: 8),
-              Expanded(child: OutlinedButton.icon(onPressed: () => _pickPrescription(ImageSource.gallery), icon: const Icon(Icons.photo_library, color: Color(0xFFFFB300)), label: const Text('من الاستوديو', style: TextStyle(color: Colors.white)))),
-            ]),
-            if (_prescriptionImage != null) const Text('تم إرفاق صورة بنجاح', style: TextStyle(color: Colors.greenAccent)),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: TextField(controller: _promoCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'كود الخصم', filled: true, fillColor: Color(0xFF1E1E1E)))),
-              const SizedBox(width: 8),
-              ElevatedButton(onPressed: _applyPromoCode, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFFB300), foregroundColor: Colors.black), child: const Text('تطبيق')),
-            ]),
-            if (_promoMessage.isNotEmpty) Text(_promoMessage, style: const TextStyle(color: Colors.greenAccent)),
-            const SizedBox(height: 12),
-            Container(width: double.infinity, padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF1E1E1E), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFFFB300))), child: Text('الإجمالي: ${fare['finalPrice']} ج.م - الدفع نقدي', style: const TextStyle(color: Color(0xFFFFB300), fontSize: 18, fontWeight: FontWeight.bold))),
-            const SizedBox(height: 14),
