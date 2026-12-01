@@ -6,7 +6,6 @@ import 'client_main_layout.dart';
 
 class ClientAuthScreen extends StatefulWidget {
   const ClientAuthScreen({super.key});
-
   @override
   State<ClientAuthScreen> createState() => _ClientAuthScreenState();
 }
@@ -18,7 +17,6 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
   final _emailController = TextEditingController();
   final _loginIdController = TextEditingController();
   final _passwordController = TextEditingController();
-
   bool _isLoginMode = true;
   bool _isLoading = false;
   bool _obscurePassword = true;
@@ -58,16 +56,13 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
   Future<void> _submitAuth() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
-
     try {
       final auth = FirebaseAuth.instance;
       final db = FirebaseFirestore.instance;
-
       if (_isLoginMode) {
         final id = _loginIdController.text.trim();
         final pass = _passwordController.text.trim();
         String email = id;
-
         if (!id.contains('@')) {
           final clean = id.replaceAll(RegExp(r'[^0-9]'), '');
           final q = await db.collection('clients').where('phone', isEqualTo: clean).limit(1).get();
@@ -82,10 +77,8 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
         final rawEmail = _emailController.text.trim();
         final pass = _passwordController.text.trim();
         final regEmail = rawEmail.isNotEmpty ? rawEmail : _phoneToEmail(phone);
-
         final cred = await auth.createUserWithEmailAndPassword(email: regEmail, password: pass);
         await cred.user?.updateDisplayName(name);
-
         final data = {
           'uid': cred.user!.uid,
           'name': name,
@@ -100,7 +93,6 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
         await db.collection('clients').doc(cred.user!.uid).set(data);
         await db.collection('users').doc(cred.user!.uid).set(data, SetOptions(merge: true));
       }
-
       await ClientHelpers.playNotificationSound();
       if (mounted) {
         Navigator.pushAndRemoveUntil(
@@ -120,12 +112,9 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
-
-  /// نافذة إدخال كود التحقق SMS
   void _showSmsCodeDialog(String verificationId) {
     final codeCtrl = TextEditingController();
     bool verifying = false;
-
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -135,64 +124,33 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
           child: AlertDialog(
             backgroundColor: const Color(0xFF1E1E1E),
             title: const Text('تأكيد رمز SMS', style: TextStyle(color: Colors.amber)),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'أدخل رمز التحقق المكون من 6 أرقام المرسل إلى هاتفك:',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: codeCtrl,
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
-                  style: const TextStyle(color: Colors.white, letterSpacing: 4, fontSize: 18),
-                  textAlign: TextAlign.center,
-                  decoration: const InputDecoration(
-                    hintText: '------',
-                    hintStyle: TextStyle(color: Colors.grey),
-                    counterText: '',
-                  ),
-                ),
-              ],
+            content: TextField(
+              controller: codeCtrl,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              style: const TextStyle(color: Colors.white, letterSpacing: 4, fontSize: 18),
+              textAlign: TextAlign.center,
+              decoration: const InputDecoration(hintText: 'أدخل رمز التحقق (6 أرقام)', hintStyle: TextStyle(color: Colors.grey, fontSize: 13)),
             ),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('إلغاء', style: TextStyle(color: Colors.grey)),
-              ),
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء', style: TextStyle(color: Colors.grey))),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
-                onPressed: verifying
-                    ? null
-                    : () async {
-                        final code = codeCtrl.text.trim();
-                        if (code.length < 6) return;
-                        setDlgState(() => verifying = true);
-                        try {
-                          final credential = PhoneAuthProvider.credential(
-                            verificationId: verificationId,
-                            smsCode: code,
-                          );
-                          await FirebaseAuth.instance.signInWithCredential(credential);
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          if (mounted) {
-                            Navigator.pushAndRemoveUntil(
-                              context,
-                              MaterialPageRoute(builder: (_) => const ClientMainLayout()),
-                              (route) => false,
-                            );
-                          }
-                        } catch (_) {
-                          setDlgState(() => verifying = false);
-                          _showSnack('رمز التحقق غير صحيح أو منتهي الصلاحية.', isError: true);
-                        }
-                      },
-                child: Text(
-                  verifying ? 'جاري التحقق...' : 'تأكيد ودخول',
-                  style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-                ),
+                onPressed: verifying ? null : () async {
+                  final code = codeCtrl.text.trim();
+                  if (code.length < 6) return;
+                  setDlgState(() => verifying = true);
+                  try {
+                    final cred = PhoneAuthProvider.credential(verificationId: verificationId, smsCode: code);
+                    await FirebaseAuth.instance.signInWithCredential(cred);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    if (mounted) Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const ClientMainLayout()), (_) => false);
+                  } catch (_) {
+                    setDlgState(() => verifying = false);
+                    _showSnack('رمز التحقق غير صحيح.', isError: true);
+                  }
+                },
+                child: Text(verifying ? 'جاري التحقق...' : 'تأكيد', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -201,11 +159,9 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
     );
   }
 
-  /// إرسال رسالة استعادة كلمة السر للعميل (على رقمه عبر SMS أو بريده الإلكتروني)
   void _showForgotPasswordDialog() {
     final resetCtrl = TextEditingController(text: _loginIdController.text.trim());
     bool sending = false;
-
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -214,42 +170,123 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
           child: AlertDialog(
             backgroundColor: const Color(0xFF1E1E1E),
             title: const Text('استعادة كلمة السر', style: TextStyle(color: Colors.amber)),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'أدخل رقم هاتفك أو بريدك الإلكتروني وسنرسل لك رسالة استعادة فوراً:',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: resetCtrl,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    hintText: 'رقم الهاتف (01xxxxxxxxx) أو Gmail',
-                    hintStyle: TextStyle(color: Colors.grey, fontSize: 13),
-                  ),
-                ),
-              ],
+            content: TextField(
+              controller: resetCtrl,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(hintText: 'رقم الهاتف (01xxxxxxxxx) أو Gmail', hintStyle: TextStyle(color: Colors.grey, fontSize: 13)),
             ),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('إلغاء', style: TextStyle(color: Colors.grey)),
-              ),
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء', style: TextStyle(color: Colors.grey))),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
-                onPressed: sending
-                    ? null
-                    : () async {
-                        final input = resetCtrl.text.trim();
-                        if (input.isEmpty) return;
-                        setDlgState(() => sending = true);
+                onPressed: sending ? null : () async {
+                  final input = resetCtrl.text.trim();
+                  if (input.isEmpty) return;
+                  setDlgState(() => sending = true);
+                  if (!input.contains('@')) {
+                    await FirebaseAuth.instance.verifyPhoneNumber(
+                      phoneNumber: _formatEgyptPhone(input),
+                      verificationCompleted: (cred) async {
+                        await FirebaseAuth.instance.signInWithCredential(cred);
+                        if (mounted) Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const ClientMainLayout()), (_) => false);
+                      },
+                      verificationFailed: (_) {
+                        setDlgState(() => sending = false);
+                        _showSnack('تعذر إرسال الرسالة، تأكد من رقم الهاتف.', isError: true);
+                      },
+                      codeSent: (verId, _) {
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _showSmsCodeDialog(verId);
+                      },
+                      codeAutoRetrievalTimeout: (_) {},
+                    );
+                  } else {
+                    try {
+                      await FirebaseAuth.instance.sendPasswordResetEmail(email: input);
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      _showSnack('تم إرسال رسالة الاستعادة إلى ($input)');
+                    } catch (_) {
+                      setDlgState(() => sending = false);
+                      _showSnack('تأكد من البريد الإلكتروني وحاول مرة أخرى.', isError: true);
+                    }
+                  }
+                },
+                child: Text(sending ? 'جاري الإرسال...' : 'إرسال', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
-                        if (!input.contains('@')) {
-                          final egyptPhone = _formatEgyptPhone(input);
-                          await FirebaseAuth.instance.verifyPhoneNumber(
-                            phoneNumber: egyptPhone,
-                            verificationCompleted: (PhoneAuthCredential credential) async {
-                              await FirebaseAuth.instance.signInWithCredential(credential);
-                              if (mounted) {
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF121212),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  children: [
+                    const Icon(Icons.delivery_dining, size: 75, color: Colors.amber),
+                    const SizedBox(height: 12),
+                    const Text('أسماء المصطفى للتوصيل', style: TextStyle(color: Colors.amber, fontSize: 22, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 24),
+                    if (!_isLoginMode) ...[
+                      TextFormField(controller: _nameController, style: const TextStyle(color: Colors.white), decoration: _dec('الاسم بالكامل', Icons.person), validator: (v) => (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null),
+                      const SizedBox(height: 12),
+                      TextFormField(controller: _phoneController, keyboardType: TextInputType.phone, style: const TextStyle(color: Colors.white), decoration: _dec('رقم الهاتف', Icons.phone), validator: (v) => (v == null || v.trim().length < 10) ? 'رقم غير صحيح' : null),
+                      const SizedBox(height: 12),
+                      TextFormField(controller: _emailController, keyboardType: TextInputType.emailAddress, style: const TextStyle(color: Colors.white), decoration: _dec('البريد الإلكتروني (اختياري)', Icons.email)),
+                      const SizedBox(height: 12),
+                    ] else ...[
+                      TextFormField(controller: _loginIdController, style: const TextStyle(color: Colors.white), decoration: _dec('رقم الهاتف أو البريد الإلكتروني', Icons.account_circle), validator: (v) => (v == null || v.trim().isEmpty) ? 'مطلوب' : null),
+                      const SizedBox(height: 12),
+                    ],
+                    TextFormField(
+                      controller: _passwordController,
+                      obscureText: _obscurePassword,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: _dec('كلمة السر', Icons.lock).copyWith(
+                        suffixIcon: IconButton(icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, color: Colors.grey), onPressed: () => setState(() => _obscurePassword = !_obscurePassword)),
+                      ),
+                      validator: (v) => (v == null || v.length < 6) ? '6 أحرف على الأقل' : null,
+                    ),
+                    if (_isLoginMode)
+                      Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _showForgotPasswordDialog, child: const Text('نسيت كلمة السر؟', style: TextStyle(color: Colors.amber)))),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.amber, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                        onPressed: _isLoading ? null : _submitAuth,
+                        child: _isLoading ? const CircularProgressIndicator(color: Colors.black) : Text(_isLoginMode ? 'دخول' : 'تسجيل', style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                    TextButton(onPressed: () => setState(() => _isLoginMode = !_isLoginMode), child: Text(_isLoginMode ? 'ليس لديك حساب؟ سجل الآن' : 'لديك حساب؟ دخول', style: const TextStyle(color: Colors.white70))),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _dec(String label, IconData icon) => InputDecoration(
+    labelText: label,
+    labelStyle: const TextStyle(color: Colors.white70),
+    prefixIcon: Icon(icon, color: Colors.amber),
+    filled: true,
+    fillColor: const Color(0xFF1E1E1E),
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+  );
+}
