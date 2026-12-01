@@ -406,3 +406,40 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                             ),
                           ),
                         ),
+                        if (_firstDestination != null && _lastDestination != null) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
+                              onPressed: () {
+                                Navigator.pop(context, {
+                                  'pickupLat': _firstDestination!.latitude,
+                                  'pickupLng': _firstDestination!.longitude,
+                                  'pickupAddress': _firstAddress,
+                                  'dropoffLat': _lastDestination!.latitude,
+                                  'dropoffLng': _lastDestination!.longitude,
+                                  'dropoffAddress': _lastAddress,
+                                  'captainLat': _captainLatLng?.latitude,
+                                  'captainLng': _captainLatLng?.longitude,
+                                  'captainToFirstKm': _captainToFirstKm,
+                                  'firstToLastKm': _firstToLastKm,
+                                  'distance': _totalDistanceKm,
+                                  'price': _estimatedPrice,
+                                });
+                              },
+                              child: const Text('اعتماد المسار', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
