@@ -394,7 +394,10 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                     Row(
                       children: [
                         Expanded(
+          
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(backgroundColor: _selectingStep == 1 ? Colors.teal : Colors.deepOrange),
                             onPressed: _confirmCurrentPin,
                             icon: const Icon(Icons.pin_drop, color: Colors.white, size: 18),
+                            label: Text(_selectingStep == 1 ? 'تثبيت الأولى' : 'تثبيت الأخيرة', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                          ),
