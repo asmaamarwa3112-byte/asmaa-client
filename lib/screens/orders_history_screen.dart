@@ -263,3 +263,26 @@ class _OrdersHistoryScreenState extends State<OrdersHistoryScreen> {
                                         style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700, foregroundColor: Colors.white),
                                       ),
                                     ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            final dLat = (data['driverLat'] ?? data['dropLat'] ?? 30.0444).toDouble();
+                            final dLng = (data['driverLng'] ?? data['dropLng'] ?? 31.2357).toDouble();
+                            ClientHelpers.openExternalMap(dLat, dLng);
+                          },
+                          icon: const Icon(Icons.location_on, color: Colors.white),
+                          label: const Text('تتبع الكابتن', style: TextStyle(color: Colors.white)),
+                          style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
