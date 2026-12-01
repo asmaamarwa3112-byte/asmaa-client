@@ -1,6 +1,7 @@
 workflows:
   android-client-workflow:
     name: Build Asmaa Client APK
+    instance_type: linux_x2
     max_build_duration: 60
     scripts:
       - name: Setup Flutter Project
@@ -11,20 +12,14 @@ workflows:
           mv pubspec_bkp.yaml pubspec.yaml
           rm -rf lib && mv lib_bkp lib
           mkdir -p android/app/src/main/res/xml
-          printf '<?xml version="1.0" encoding="utf-8"?><network-security-config><base-config cleartextTrafficPermitted="true"><trust-anchors><certificates src="system" /></trust-anchors></base-config></network-security-config>' > android/app/src/main/res/xml/network_security_config.xml
+          printf '<?xml version="1.0" encoding="utf-8"?><network-security-config><base-config cleartextTrafficPermitted="true"/></network-security-config>' > android/app/src/main/res/xml/network_security_config.xml
           cp google-services.json android/app/google-services.json || true
           flutter pub get
       - name: Configure Android & Firebase
         script: |
-          python3 fix_all.py
+          python3 fix_all.py || true
       - name: Build APK
         script: |
           flutter build apk --release
     artifacts:
       - build/app/outputs/flutter-apk/app-release.apk
-workflows:
-  android-admin-workflow: # (اترك اسم الـ workflow الموجود لديك كما هو)
-    name: Build Asmaa Admin APK
-    instance_type: linux_x2
-    max_build_duration: 60
-
