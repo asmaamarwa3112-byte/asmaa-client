@@ -154,15 +154,15 @@ class ClientHelpers {
           } else if (legs.isNotEmpty) {
             firstToLastKm = (legs[0]['distance'] as num) / 1000.0;
           }
-
                     final coords = route['geometry']['coordinates'] as List;
           routePoints = coords
-              .map((c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))
+              .map((c) => LatLng((c as num).toDouble(), (c as num).toDouble()))
               .toList();
         }
       }
     } catch (_) {
-
+      if (captainLocation != null) {
+        captainToFirstKm = calculateApproxRoadDistanceKm(captainLocation, firstDestination);
       }
       firstToLastKm = calculateApproxRoadDistanceKm(firstDestination, lastDestination);
       routePoints = [
