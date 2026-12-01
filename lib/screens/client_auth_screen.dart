@@ -191,7 +191,8 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                   TextButton(
                     onPressed: () => Navigator.pop(ctx),
                     child: const Text('إلغاء', style: TextStyle(color: Colors.grey)),
-                                    ElevatedButton(
+                          )       
+                    ElevatedButton(
                     style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
                     onPressed: isSending
                         ? null
@@ -200,7 +201,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                             if (input.isEmpty) {
                               _showSnack('يرجى إدخال البريد الإلكتروني أو رقم الهاتف', isError: true);
                               return;
-                            }
+                            ),
                             setDialogState(() => isSending = true);
                             try {
                               String targetEmail = input;
