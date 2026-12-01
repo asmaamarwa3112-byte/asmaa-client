@@ -10,13 +10,19 @@ import '../utils/client_helpers.dart';
 
 class MapPickerScreen extends StatefulWidget {
   final LatLng? initialLocation;
+  final LatLng? initialPickup;
+  final LatLng? initialDropoff;
   final LatLng? captainLocation;
+  final bool isRideCategory;
   final bool isRideService;
 
   const MapPickerScreen({
     super.key,
     this.initialLocation,
+    this.initialPickup,
+    this.initialDropoff,
     this.captainLocation,
+    this.isRideCategory = false,
     this.isRideService = false,
   });
 
@@ -32,31 +38,47 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
   LatLng? _firstDestination;
   LatLng? _lastDestination;
 
-  String _firstAddress = 'حرّك الخريطة لتحديد الوجهة الأولى';
-  String _lastAddress = 'لم يتم تحديد الوجهة الأخيرة بعد';
+  String _firstAddress = 'حرّك الخريطة أو اضغط لتحديد الوجهة الأولى';
+  String _lastAddress = 'حدد الوجهة الأخيرة على الخريطة';
   String _livePinAddress = 'جاري تحديد المنطقة والشارع...';
 
-  int _selectingStep = 1;
+  int _selectingStep = 1; // 1 = الأولى، 2 = الأخيرة، 3 = تم التثبيت
+  int _mapStyleIndex = 0; // 0 = شوارع واضحة، 1 = شوارع تفصيلية، 2 = ليلي
   double _captainToFirstKm = 0.0;
   double _firstToLastKm = 0.0;
   double _totalDistanceKm = 0.0;
   double _estimatedPrice = 0.0;
   List<LatLng> _routePoints = [];
-
-  // الخريطة التفصيلية الملونة افتراضياً لإظهار كل أسماء المناطق والشوارع بوضوح
-  bool _isDarkMap = false;
   bool _isCalculating = false;
   Timer? _geocodeDebounce;
+
+  bool get _isRide => widget.isRideCategory || widget.isRideService;
 
   @override
   void initState() {
     super.initState();
-    if (widget.initialLocation != null) {
+    _captainLatLng = widget.captainLocation;
+    _firstDestination = widget.initialPickup;
+    _lastDestination = widget.initialDropoff;
+
+    if (_firstDestination != null) {
+      _currentCenter = _firstDestination!;
+      _selectingStep = _lastDestination == null ? 2 : 3;
+      _reverseGeocode(_firstDestination!, target: 1);
+    } else if (widget.initialLocation != null) {
       _currentCenter = widget.initialLocation!;
     }
-    _captainLatLng = widget.captainLocation;
+
+    if (_lastDestination != null) {
+      _reverseGeocode(_lastDestination!, target: 2);
+    }
+
     _loadNearestCaptain();
-    _initUserLocation();
+    if (_firstDestination != null && _lastDestination != null) {
+      _recalculateTrip();
+    } else {
+      _initUserLocation();
+    }
   }
 
   @override
@@ -67,32 +89,31 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
 
   Future<void> _loadNearestCaptain() async {
     try {
-      if (_captainLatLng == null) {
-        final captainsSnap = await FirebaseFirestore.instance
-            .collection('captains')
-            .where('isOnline', isEqualTo: true)
-            .limit(10)
-            .get();
+      if (_captainLatLng != null) return;
+      final snap = await FirebaseFirestore.instance
+          .collection('captains')
+          .where('isOnline', isEqualTo: true)
+          .limit(10)
+          .get();
 
-        if (captainsSnap.docs.isNotEmpty) {
-          double minKm = double.infinity;
-          LatLng? nearest;
-          for (final doc in captainsSnap.docs) {
-            final d = doc.data();
-            final lat = (d['lat'] ?? d['latitude']) as num?;
-            final lng = (d['lng'] ?? d['longitude']) as num?;
-            if (lat != null && lng != null) {
-              final capLoc = LatLng(lat.toDouble(), lng.toDouble());
-              final dist = ClientHelpers.calculateApproxRoadDistanceKm(capLoc, _currentCenter);
-              if (dist < minKm) {
-                minKm = dist;
-                nearest = capLoc;
-              }
+      if (snap.docs.isNotEmpty) {
+        double minKm = double.infinity;
+        LatLng? nearest;
+        for (final doc in snap.docs) {
+          final d = doc.data();
+          final lat = (d['lat'] ?? d['latitude']) as num?;
+          final lng = (d['lng'] ?? d['longitude']) as num?;
+          if (lat != null && lng != null) {
+            final capLoc = LatLng(lat.toDouble(), lng.toDouble());
+            final dist = ClientHelpers.calculateApproxRoadDistanceKm(capLoc, _currentCenter);
+            if (dist < minKm) {
+              minKm = dist;
+              nearest = capLoc;
             }
           }
-          if (nearest != null && mounted) {
-            setState(() => _captainLatLng = nearest);
-          }
+        }
+        if (nearest != null && mounted) {
+          setState(() => _captainLatLng = nearest);
         }
       }
     } catch (_) {}
@@ -117,11 +138,13 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
       }
     } catch (_) {
       _reverseGeocode(_currentCenter);
- }}
-      Future<void> _reverseGeocode(LatLng point) async {
+    }
+  }
+
+  Future<void> _reverseGeocode(LatLng point, {int target = 0}) async {
     try {
-      final api = 'https://bigdatacloud.net'
-          '?latitude=${point.latitude}&longitude=${point.longitude}&localityLanguage=ar';
+      final api =
+          'https://bigdatacloud.net{point.latitude}&longitude=${point.longitude}&localityLanguage=ar';
       final res = await http.get(Uri.parse(api)).timeout(const Duration(seconds: 5));
 
       if (res.statusCode == 200 && mounted) {
@@ -129,36 +152,43 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
         final locality = data['locality'] ?? '';
         final city = data['city'] ?? '';
         final gov = data['principalSubdivision'] ?? '';
-        final parts = [locality, city, gov]
-            .where((e) => e.toString().trim().isNotEmpty)
-            .toSet()
-            .toList();
-        if (parts.isNotEmpty) {
-          setState(() => _livePinAddress = parts.join(' - '));
-          return;
-        }
+        final parts = [locality, city, gov].where((e) => e.toString().trim().isNotEmpty).toSet().toList();
+        final resolved = parts.isNotEmpty
+            ? parts.join(' - ')
+            : '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
+        setState(() {
+          if (target == 1) _firstAddress = resolved;
+          if (target == 2) _lastAddress = resolved;
+          if (target == 0) _livePinAddress = resolved;
+        });
+        return;
       }
     } catch (_) {}
     if (mounted) {
+      final fallback = '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
       setState(() {
-        _livePinAddress = '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
+        if (target == 1) _firstAddress = fallback;
+        if (target == 2) _lastAddress = fallback;
+        if (target == 0) _livePinAddress = fallback;
       });
     }
-        }
-       Future<void> _confirmCurrentPin() async {
+  }
+
+  Future<void> _setPinAt(LatLng point) async {
     await ClientHelpers.playNotificationSound();
-    if (_selectingStep == 1) {
-      setState(() {
-        _firstDestination = _currentCenter;
+    setState(() {
+      _currentCenter = point;
+      if (_selectingStep == 1) {
+        _firstDestination = point;
         _firstAddress = _livePinAddress;
         _selectingStep = 2;
-      });
-    } else {
-      setState(() {
-        _lastDestination = _currentCenter;
+      } else {
+        _lastDestination = point;
         _lastAddress = _livePinAddress;
-      });
-    }
+        _selectingStep = 3;
+      }
+    });
+    _reverseGeocode(point, target: _selectingStep == 2 ? 1 : 2);
     if (_firstDestination != null && _lastDestination != null) {
       await _recalculateTrip();
     }
@@ -174,15 +204,11 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
       lastDestination: _lastDestination!,
     );
 
-    final double capToFirst = result['captainToFirstKm'];
-    final double firstToLast = result['firstToLastKm'];
-    final double totalKm = result['totalDistanceKm'];
-    final List<LatLng> points = result['routePoints'];
-
-    final double price = ClientHelpers.calculateDeliveryPrice(
-      totalDistanceKm: totalKm,
-      isRideService: widget.isRideService,
-    );
+    final double capToFirst = (result['captainToFirstKm'] ?? 0.0).toDouble();
+    final double firstToLast = (result['firstToLastKm'] ?? 0.0).toDouble();
+    final double totalKm = (result['totalKm'] ?? 0.0).toDouble();
+    final List<LatLng> points = List<LatLng>.from(result['routePoints'] ?? []);
+    final double price = ClientHelpers.calculateDeliveryFee(totalKm, isRide: _isRide);
 
     if (mounted) {
       setState(() {
@@ -195,12 +221,19 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
       });
     }
   }
+
+  String _getTileUrl() {
+    switch (_mapStyleIndex) {
+      case 1:
+        return 'https://arcgisonline.com{z}/{y}/{x}';
+      case 2:
+        return 'https://cartocdn.com{z}/{x}/{y}@2x.png';
+      default:
+        return 'https://cartocdn.com{z}/{x}/{y}@2x.png';
+    }
+  }
   @override
   Widget build(BuildContext context) {
-    final String tileUrl = _isDarkMap
-                ? 'https://cartocdn.com{z}/{x}/{y}.png'
-        : 'https://google.com{x}&y={y}&z={z}';
-    
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -208,15 +241,17 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
         appBar: AppBar(
           backgroundColor: const Color(0xFF1E1E1E),
           title: Text(
-            widget.isRideService ? 'تحديد مسار المشوار (25ج/3كم)' : 'تحديد مسار الطلب (40ج/5كم)',
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            _isRide ? 'تحديد مسار المشوار' : 'تحديد مسار الطلب',
+            style: const TextStyle(color: Colors.amber, fontSize: 16, fontWeight: FontWeight.bold),
           ),
           actions: [
             IconButton(
-              icon: Icon(_isDarkMap ? Icons.light_mode : Icons.dark_mode, color: Colors.amber),
-              onPressed: () => setState(() => _isDarkMap = !_isDarkMap),
+              tooltip: 'تغيير شكل الخريطة',
+              icon: const Icon(Icons.layers, color: Colors.amber),
+              onPressed: () => setState(() => _mapStyleIndex = (_mapStyleIndex + 1) % 3),
             ),
             IconButton(
+              tooltip: 'إعادة ضبط الدبابيس',
               icon: const Icon(Icons.refresh, color: Colors.redAccent),
               onPressed: () {
                 setState(() {
@@ -229,7 +264,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                   _estimatedPrice = 0.0;
                   _selectingStep = 1;
                   _firstAddress = 'حرّك الخريطة لتحديد الوجهة الأولى';
-                  _lastAddress = 'لم يتم تحديد الوجهة الأخيرة بعد';
+                  _lastAddress = 'حدد الوجهة الأخيرة على الخريطة';
                 });
               },
             ),
@@ -242,70 +277,84 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
               options: MapOptions(
                 initialCenter: _currentCenter,
                 initialZoom: 15.5,
+                onTap: (_, latLng) => _setPinAt(latLng),
                 onPositionChanged: (camera, hasGesture) {
-                  _currentCenter = camera.center;
-                  if (hasGesture) {
+                  if (camera.center != null) _currentCenter = camera.center!;
+                  if (hasGesture && _selectingStep != 3) {
                     _geocodeDebounce?.cancel();
-                    _geocodeDebounce = Timer(const Duration(milliseconds: 500), () => _reverseGeocode(_currentCenter));
+                    _geocodeDebounce = Timer(const Duration(milliseconds: 500), () {
+                      _reverseGeocode(_currentCenter);
+                    });
                   }
                 },
               ),
               children: [
                 TileLayer(
-                  urlTemplate: tileUrl,
-                  
+                  urlTemplate: _getTileUrl(),
                   userAgentPackageName: 'com.asmaa.client',
                 ),
                 if (_routePoints.isNotEmpty)
                   PolylineLayer(
-                    polylines: [Polyline(points: _routePoints, strokeWidth: 5.0, color: Colors.blueAccent)],
+                    polylines: [
+                      Polyline(points: _routePoints, strokeWidth: 5.0, color: Colors.blueAccent),
+                    ],
                   ),
                 MarkerLayer(
                   markers: [
                     if (_captainLatLng != null)
                       Marker(
                         point: _captainLatLng!,
-                        width: 45,
-                        height: 45,
-                        child: const Icon(Icons.delivery_dining, color: Colors.blue, size: 32),
+                        width: 44,
+                        height: 44,
+                        child: const Icon(Icons.motorcycle, color: Colors.amber, size: 36),
                       ),
                     if (_firstDestination != null)
                       Marker(
                         point: _firstDestination!,
-                        width: 45,
-                        height: 45,
-                        child: const Icon(Icons.location_on, color: Colors.green, size: 34),
+                        width: 48,
+                        height: 48,
+                        alignment: Alignment.topCenter,
+                        child: const Icon(Icons.location_on, color: Colors.green, size: 46),
                       ),
                     if (_lastDestination != null)
                       Marker(
                         point: _lastDestination!,
-                        width: 45,
-                        height: 45,
-                        child: const Icon(Icons.flag, color: Colors.red, size: 34),
+                        width: 48,
+                        height: 48,
+                        alignment: Alignment.topCenter,
+                        child: const Icon(Icons.location_on, color: Colors.red, size: 46),
                       ),
                   ],
                 ),
               ],
             ),
-            IgnorePointer(
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(8)),
-                      child: Text(_livePinAddress, style: const TextStyle(color: Colors.white, fontSize: 12), maxLines: 2, textAlign: TextAlign.center),
-                    ),
-                    Icon(Icons.location_pin, size: 46, color: _selectingStep == 1 ? Colors.green : Colors.red),
-                    const SizedBox(height: 40),
-                  ],
+            if (_selectingStep != 3)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 42),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(8)),
+                        child: Text(
+                          _selectingStep == 1 ? 'حدد الوجهة الأولى' : 'حدد الوجهة الأخيرة',
+                          style: const TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      Icon(
+                        Icons.location_pin,
+                        color: _selectingStep == 1 ? Colors.green : Colors.redAccent,
+                        size: 46,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
             Positioned(
               top: 16,
-              left: 16,
+              right: 16,
               child: FloatingActionButton.small(
                 backgroundColor: const Color(0xFF1E1E1E),
                 onPressed: _initUserLocation,
@@ -313,13 +362,13 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
               ),
             ),
             Positioned(
+              bottom: 0,
               left: 0,
               right: 0,
-              bottom: 0,
               child: Container(
                 padding: const EdgeInsets.all(14),
                 decoration: const BoxDecoration(
-                  color: Color(0xFF1E1E1E),
+                  color: Color(0xFF1A1A1A),
                   borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
                 ),
                 child: Column(
@@ -331,17 +380,17 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                           child: InkWell(
                             onTap: () => setState(() => _selectingStep = 1),
                             child: Container(
-                              padding: const EdgeInsets.all(8),
+                              padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: _selectingStep == 1 ? Colors.green.withOpacity(0.2) : Colors.black26,
+                                color: _selectingStep == 1 ? Colors.green.withOpacity(0.18) : Colors.black26,
                                 borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: _selectingStep == 1 ? Colors.greenAccent : Colors.grey.shade800),
+                                border: Border.all(color: _selectingStep == 1 ? Colors.green : Colors.grey.shade800),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(widget.isRideService ? '1. مكان ركوب العميل' : '1. مكان شراء/استلام الطلب', style: const TextStyle(color: Colors.greenAccent, fontSize: 11, fontWeight: FontWeight.bold)),
-                                  Text(_firstAddress, style: const TextStyle(color: Colors.white, fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  const Text('1. الوجهة الأولى', style: TextStyle(color: Colors.greenAccent, fontSize: 11, fontWeight: FontWeight.bold)),
+                                  Text(_firstAddress, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11)),
                                 ],
                               ),
                             ),
@@ -352,17 +401,17 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                           child: InkWell(
                             onTap: () => setState(() => _selectingStep = 2),
                             child: Container(
-                              padding: const EdgeInsets.all(8),
+                              padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: _selectingStep == 2 ? Colors.red.withOpacity(0.2) : Colors.black26,
+                                color: _selectingStep == 2 ? Colors.red.withOpacity(0.18) : Colors.black26,
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(color: _selectingStep == 2 ? Colors.redAccent : Colors.grey.shade800),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(widget.isRideService ? '2. وجهة العميل الأخيرة' : '2. مكان توصيل الطلب للعميل', style: const TextStyle(color: Colors.redAccent, fontSize: 11, fontWeight: FontWeight.bold)),
-                                  Text(_lastAddress, style: const TextStyle(color: Colors.white, fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  const Text('2. الوجهة الأخيرة', style: TextStyle(color: Colors.redAccent, fontSize: 11, fontWeight: FontWeight.bold)),
+                                  Text(_lastAddress, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11)),
                                 ],
                               ),
                             ),
@@ -371,70 +420,26 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    if (_totalDistanceKm > 0)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        margin: const EdgeInsets.only(bottom: 10),
-                        decoration: BoxDecoration(color: Colors.black38, borderRadius: BorderRadius.circular(10)),
-                        child: _isCalculating
-                            ? const Center(child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.amber)))
-                            : Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text('المسافة الكلية: $_totalDistanceKm كم', style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 13)),
-                                  Text('${_estimatedPrice.toInt()} ج.م', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 18)),
-                                ],
-                              ),
-                      ),
-                    Row(
-                      children: [
-                        Expanded(
-          
-                                    child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: _selectingStep == 1 ? Colors.teal : Colors.deepOrange,
-                            ),
-                            onPressed: _confirmCurrentPin,
-                            child: Text(
-                              _selectingStep == 1 ? 'تثبيت الأولى' : 'تثبيت الأخيرة',
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                            ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(color: Colors.black38, borderRadius: BorderRadius.circular(10)),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            _isCalculating ? 'جاري حساب الطريق...' : 'المسافة الفعلية: $_totalDistanceKm كم',
+                            style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 13),
                           ),
-                        ),
-                        if (_firstDestination != null && _lastDestination != null) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: ElevatedButton(
-                              style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
-                              onPressed: () {
-                                Navigator.pop(context, {
-                                  'pickupLat': _firstDestination!.latitude,
-                                  'pickupLng': _firstDestination!.longitude,
-                                  'pickupAddress': _firstAddress,
-                                  'dropoffLat': _lastDestination!.latitude,
-                                  'dropoffLng': _lastDestination!.longitude,
-                                  'dropoffAddress': _lastAddress,
-                                  'captainLat': _captainLatLng?.latitude,
-                                  'captainLng': _captainLatLng?.longitude,
-                                  'captainToFirstKm': _captainToFirstKm,
-                                  'firstToLastKm': _firstToLastKm,
-                                  'distance': _totalDistanceKm,
-                                  'price': _estimatedPrice,
-                                });
-                              },
-                              child: const Text('اعتماد المسار', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-                            ),
+                          Text(
+                            '${_estimatedPrice.toStringAsFixed(0)} ج.م',
+                            style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 18),
                           ),
                         ],
-                      ],
+                      ),
                     ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        if (_selectingStep != 3)
+                          Expanded(
+                            child: ElevatedButton(
