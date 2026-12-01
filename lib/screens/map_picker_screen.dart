@@ -117,40 +117,35 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
       }
     } catch (_) {
       _reverseGeocode(_currentCenter);
-    }
-  }
-
-  Future<void> _reverseGeocode(LatLng point) async {
+ }
+      Future<void> _reverseGeocode(LatLng point) async {
     try {
-      final url = Uri.parse(
-        'https://openstreetmap.org{point.latitude}&lon=${point.longitude}&accept-language=ar',
-      );
-      final res = await http.get(url, headers: {'User-Agent': 'AsmaaClientApp/1.0'}).timeout(const Duration(seconds: 5));
+      final api = 'https://bigdatacloud.net'
+          '?latitude=${point.latitude}&longitude=${point.longitude}&localityLanguage=ar';
+      final res = await http.get(Uri.parse(api)).timeout(const Duration(seconds: 5));
 
       if (res.statusCode == 200 && mounted) {
         final data = json.decode(res.body);
-        final addr = data['address'] as Map<String, dynamic>?;
-        String readable = data['display_name'] ?? 'موقع محدد على الخريطة';
-
-        if (addr != null) {
-          final road = addr['road'] ?? addr['pedestrian'] ?? addr['residential'] ?? '';
-          final suburb = addr['suburb'] ?? addr['neighbourhood'] ?? addr['city_district'] ?? '';
-          final city = addr['city'] ?? addr['town'] ?? addr['state'] ?? '';
-          final parts = [road, suburb, city].where((e) => e.toString().trim().isNotEmpty).toList();
-          if (parts.isNotEmpty) readable = parts.join(' - ');
+        final locality = data['locality'] ?? '';
+        final city = data['city'] ?? '';
+        final gov = data['principalSubdivision'] ?? '';
+        final parts = [locality, city, gov]
+            .where((e) => e.toString().trim().isNotEmpty)
+            .toSet()
+            .toList();
+        if (parts.isNotEmpty) {
+          setState(() => _livePinAddress = parts.join(' - '));
+          return;
         }
-        setState(() => _livePinAddress = readable);
       }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _livePinAddress = '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
-        });
-      }
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _livePinAddress = '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
+      });
     }
-  }
-
-  Future<void> _confirmCurrentPin() async {
+        }
+       Future<void> _confirmCurrentPin() async {
     await ClientHelpers.playNotificationSound();
     if (_selectingStep == 1) {
       setState(() {
@@ -203,9 +198,9 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
   @override
   Widget build(BuildContext context) {
     final String tileUrl = _isDarkMap
-        ? 'https://{s}://{z}/{x}/{y}{r}.png'
-        : 'https://openstreetmap.org{z}/{x}/{y}.png';
-
+                ? 'https://cartocdn.com{z}/{x}/{y}.png'
+        : 'https://google.com{x}&y={y}&z={z}';
+    
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -258,7 +253,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
               children: [
                 TileLayer(
                   urlTemplate: tileUrl,
-                  subdomains: const ['a', 'b', 'c', 'd'],
+                  
                   userAgentPackageName: 'com.asmaa.client',
                 ),
                 if (_routePoints.isNotEmpty)
