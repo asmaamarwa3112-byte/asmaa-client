@@ -369,7 +369,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                   style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),
