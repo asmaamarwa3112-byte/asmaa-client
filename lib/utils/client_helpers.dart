@@ -252,12 +252,8 @@ class ClientHelpers {
     }
     if (pct > 0) price = price * (1 - (pct / 100));
     if (fixed > 0) price = (price - fixed) < 0 ? 0 : (price - fixed);
-    return double.parse(price.toStringAsFixed(1));
-  }
-
-    if (discount > 0) {
-      price = price * (1 - (discount / 100));
-    }
+    if (pct > 0) price = price * (1 - (pct / 100));
+    if (fixed > 0) price = (price - fixed) < 0 ? 0 : (price - fixed);
     return double.parse(price.toStringAsFixed(1));
   }
 
