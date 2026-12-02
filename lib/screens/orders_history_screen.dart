@@ -283,9 +283,8 @@ class _OrdersHistoryScreenState extends State<OrdersHistoryScreen> {
           ),
         );
       },
-    );
-            ),
-      );
-                
-  }
+    ),
+  ),
+);
+}
 }
