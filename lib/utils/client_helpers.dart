@@ -230,23 +230,28 @@ class ClientHelpers {
     double? distanceKm,
     bool? isRideService,
     bool isRide = false,
+    double? discountPercent,
     Map<String, dynamic>? config,
   }) {
     final dist = totalDistanceKm ?? distanceKm ?? 0.0;
     final ride = isRideService ?? isRide;
+    final discount = discountPercent ?? 0.0;
+    double price;
     if (ride) {
       final base = ((config?['rideBasePrice'] ?? 25) as num).toDouble();
       final baseKm = ((config?['rideBaseKm'] ?? 3) as num).toDouble();
       final extra = ((config?['rideExtraPerKm'] ?? 5) as num).toDouble();
-      if (dist <= baseKm) return base;
-      return base + ((dist - baseKm).ceil() * extra);
+      price = dist <= baseKm ? base : base + ((dist - baseKm).ceil() * extra);
     } else {
       final base = ((config?['normalBasePrice'] ?? 40) as num).toDouble();
       final baseKm = ((config?['normalBaseKm'] ?? 5) as num).toDouble();
       final extra = ((config?['normalExtraPerKm'] ?? 3) as num).toDouble();
-      if (dist <= baseKm) return base;
-      return base + ((dist - baseKm).ceil() * extra);
+      price = dist <= baseKm ? base : base + ((dist - baseKm).ceil() * extra);
     }
+    if (discount > 0) {
+      price = price * (1 - (discount / 100));
+    }
+    return double.parse(price.toStringAsFixed(1));
   }
 
   static Future<void> openExternalMap(double lat, double lng) async {
