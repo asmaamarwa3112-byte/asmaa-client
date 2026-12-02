@@ -225,23 +225,35 @@ class ClientHelpers {
       ],
     };
   }
-   static double calculateDeliveryPrice({
-    required double distanceKm,
-    required bool isRide,
+     static double calculateDeliveryPrice({
+    double? totalDistanceKm,
+    double? distanceKm,
+    bool isRide = false,
     Map<String, dynamic>? config,
   }) {
+    final dist = totalDistanceKm ?? distanceKm ?? 0.0;
     if (isRide) {
       final base = ((config?['rideBasePrice'] ?? 25) as num).toDouble();
       final baseKm = ((config?['rideBaseKm'] ?? 3) as num).toDouble();
       final extra = ((config?['rideExtraPerKm'] ?? 5) as num).toDouble();
-      if (distanceKm <= baseKm) return base;
-      return base + ((distanceKm - baseKm).ceil() * extra);
+      if (dist <= baseKm) return base;
+      return base + ((dist - baseKm).ceil() * extra);
     } else {
       final base = ((config?['normalBasePrice'] ?? 40) as num).toDouble();
       final baseKm = ((config?['normalBaseKm'] ?? 5) as num).toDouble();
       final extra = ((config?['normalExtraPerKm'] ?? 3) as num).toDouble();
-      if (distanceKm <= baseKm) return base;
-      return base + ((distanceKm - baseKm).ceil() * extra);
+      if (dist <= baseKm) return base;
+      return base + ((dist - baseKm).ceil() * extra);
     }
-  } 
+  }
+
+  static Future<void> openExternalMap(double lat, double lng) async {
+    final uri = Uri.https('://google.com', '/maps/search/', {
+      'api': '1',
+      'query': '$lat,$lng',
+    });
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
 }
