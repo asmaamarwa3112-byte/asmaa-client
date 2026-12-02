@@ -373,9 +373,15 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
           ),
         ),
       ),
-    );
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
   }
-
   InputDecoration _dec(String label, IconData icon) {
     return InputDecoration(
     labelText: label,
