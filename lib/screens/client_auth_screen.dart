@@ -374,6 +374,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
         ),
       ),
     ),
+    ),
   ),
 );
   }
