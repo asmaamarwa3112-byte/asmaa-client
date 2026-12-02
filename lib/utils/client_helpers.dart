@@ -225,17 +225,19 @@ class ClientHelpers {
       ],
     };
   }
-  static double calculateDeliveryPrice({
+    static double calculateDeliveryPrice({
     double? totalDistanceKm,
     double? distanceKm,
     bool? isRideService,
     bool isRide = false,
     double? discountPercent,
+    double? discountFixed,
     Map<String, dynamic>? config,
   }) {
     final dist = totalDistanceKm ?? distanceKm ?? 0.0;
     final ride = isRideService ?? isRide;
-    final discount = discountPercent ?? 0.0;
+    final pct = discountPercent ?? 0.0;
+    final fixed = discountFixed ?? 0.0;
     double price;
     if (ride) {
       final base = ((config?['rideBasePrice'] ?? 25) as num).toDouble();
@@ -248,6 +250,11 @@ class ClientHelpers {
       final extra = ((config?['normalExtraPerKm'] ?? 3) as num).toDouble();
       price = dist <= baseKm ? base : base + ((dist - baseKm).ceil() * extra);
     }
+    if (pct > 0) price = price * (1 - (pct / 100));
+    if (fixed > 0) price = (price - fixed) < 0 ? 0 : (price - fixed);
+    return double.parse(price.toStringAsFixed(1));
+  }
+
     if (discount > 0) {
       price = price * (1 - (discount / 100));
     }
