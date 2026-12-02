@@ -226,13 +226,16 @@ class ClientHelpers {
     };
   }
      static double calculateDeliveryPrice({
+  static double calculateDeliveryPrice({
     double? totalDistanceKm,
     double? distanceKm,
+    bool? isRideService,
     bool isRide = false,
     Map<String, dynamic>? config,
   }) {
     final dist = totalDistanceKm ?? distanceKm ?? 0.0;
-    if (isRide) {
+    final ride = isRideService ?? isRide;
+    if (ride) {
       final base = ((config?['rideBasePrice'] ?? 25) as num).toDouble();
       final baseKm = ((config?['rideBaseKm'] ?? 3) as num).toDouble();
       final extra = ((config?['rideExtraPerKm'] ?? 5) as num).toDouble();
@@ -246,7 +249,7 @@ class ClientHelpers {
       return base + ((dist - baseKm).ceil() * extra);
     }
   }
-
+       
   static Future<void> openExternalMap(double lat, double lng) async {
     final uri = Uri.https('://google.com', '/maps/search/', {
       'api': '1',
