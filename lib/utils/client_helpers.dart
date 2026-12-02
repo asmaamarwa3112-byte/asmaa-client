@@ -271,14 +271,3 @@ class ClientHelpers {
     }
   }
 }
-
-    static Future<void> callPhone(String phone) async {
-    final uri = Uri(scheme: 'tel', path: phone);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-    }
-    
-  }
-}
-
