@@ -225,7 +225,6 @@ class ClientHelpers {
       ],
     };
   }
-     static double calculateDeliveryPrice({
   static double calculateDeliveryPrice({
     double? totalDistanceKm,
     double? distanceKm,
@@ -249,7 +248,7 @@ class ClientHelpers {
       return base + ((dist - baseKm).ceil() * extra);
     }
   }
-       
+
   static Future<void> openExternalMap(double lat, double lng) async {
     final uri = Uri.https('://google.com', '/maps/search/', {
       'api': '1',
