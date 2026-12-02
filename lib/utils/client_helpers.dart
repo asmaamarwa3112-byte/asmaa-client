@@ -225,4 +225,23 @@ class ClientHelpers {
       ],
     };
   }
+   static double calculateDeliveryPrice({
+    required double distanceKm,
+    required bool isRide,
+    Map<String, dynamic>? config,
+  }) {
+    if (isRide) {
+      final base = ((config?['rideBasePrice'] ?? 25) as num).toDouble();
+      final baseKm = ((config?['rideBaseKm'] ?? 3) as num).toDouble();
+      final extra = ((config?['rideExtraPerKm'] ?? 5) as num).toDouble();
+      if (distanceKm <= baseKm) return base;
+      return base + ((distanceKm - baseKm).ceil() * extra);
+    } else {
+      final base = ((config?['normalBasePrice'] ?? 40) as num).toDouble();
+      final baseKm = ((config?['normalBaseKm'] ?? 5) as num).toDouble();
+      final extra = ((config?['normalExtraPerKm'] ?? 3) as num).toDouble();
+      if (distanceKm <= baseKm) return base;
+      return base + ((distanceKm - baseKm).ceil() * extra);
+    }
+  } 
 }
