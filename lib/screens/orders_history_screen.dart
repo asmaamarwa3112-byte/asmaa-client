@@ -271,22 +271,25 @@ class _OrdersHistoryScreenState extends State<OrdersHistoryScreen> {
                             final dLng = (data['driverLng'] ?? data['dropLng'] ?? 31.2357).toDouble();
                             ClientHelpers.openExternalMap(dLat, dLng);
                           },
-                          icon: const Icon(Icons.location_on, color: Colors.white),
-                          label: const Text('تتبع الكابتن', style: TextStyle(color: Colors.white)),
-                          style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
+                                                
+                      icon: const Icon(Icons.map, color: Colors.green),
+                      onPressed: () {
+                        final lat = d['dropLat'] ?? d['pickupLat'];
+                        final lng = d['dropLng'] ?? d['pickupLng'];
+                        if (lat != null && lng != null) {
+                          ClientHelpers.openExternalMap((lat as num).toDouble(), (lng as num).toDouble());
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     ),
-  },
-),
-),
+  ),
 );
 }
 }
