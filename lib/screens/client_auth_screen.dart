@@ -364,7 +364,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                   ClientHelpers.playSound();
                   setState(() => _isLoginMode = !_isLoginMode);
                 },
-                child: Text(
+                  child: Text(
                   _isLoginMode ? 'ليس لديك حساب؟ إنشاء حساب جديد' : 'لديك حساب بالفعل؟ تسجيل الدخول',
                   style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold),
                 ),
@@ -373,12 +373,11 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
           ),
         ),
       ),
-    ),
-);
-}
+    );
+  }
 
-InputDecoration _dec(String label, IconData icon) {
-  return InputDecoration(
+  InputDecoration _dec(String label, IconData icon) {
+    return InputDecoration(
     labelText: label,
     labelStyle: const TextStyle(color: Colors.white70),
     prefixIcon: Icon(icon, color: Colors.amber),
