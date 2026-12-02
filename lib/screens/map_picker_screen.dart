@@ -469,14 +469,14 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                             ? null
                             : () {
                                 ClientHelpers.playSound();
-                                Navigator.pop(context, {
-                                  'pickupLat': _pickupLatLng.latitude,
-                                  'pickupLng': _pickupLatLng.longitude,
-                                  'pickupAddress': _pickupAddress,
-                                  'dropLat': _dropLatLng.latitude,
-                                  'dropLng': _dropLatLng.longitude,
-                                  'dropAddress': _dropAddress,
-                                  'distanceKm': _distanceKm,
+                                                           Navigator.pop(context, {
+                                  'pickupLat': _firstDestination?.latitude ?? _currentCenter.latitude,
+                                  'pickupLng': _firstDestination?.longitude ?? _currentCenter.longitude,
+                                  'pickupAddress': _firstAddress,
+                                  'dropLat': _lastDestination?.latitude ?? _currentCenter.latitude,
+                                  'dropLng': _lastDestination?.longitude ?? _currentCenter.longitude,
+                                  'dropAddress': _lastAddress,
+                                  'distanceKm': _totalDistanceKm,
                                   'estimatedPrice': _estimatedPrice,
                                 });
                               },
