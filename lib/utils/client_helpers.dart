@@ -254,15 +254,31 @@ class ClientHelpers {
     if (fixed > 0) price = (price - fixed) < 0 ? 0 : (price - fixed);
     return double.parse(price.toStringAsFixed(1));
   }
-
   static Future<void> openExternalMap(double lat, double lng) async {
-    final uri = Uri.https('://google.com', '/maps/search/', {
+    final uri = Uri.https('www.google.com', '/maps/search/', {
       'api': '1',
       'query': '$lat,$lng',
     });
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
+  }
+
+  static Future<void> callPhone(String phone) async {
+    final uri = Uri(scheme: 'tel', path: phone);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+}
+
+    static Future<void> callPhone(String phone) async {
+    final uri = Uri(scheme: 'tel', path: phone);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+    }
+    
   }
 }
 
