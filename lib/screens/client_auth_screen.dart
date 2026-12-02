@@ -358,3 +358,41 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                         child: _isLoading ? const CircularProgressIndicator(color: Colors.black) : Text(_isLoginMode ? 'دخول' : 'تسجيل', style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.bold)),
                       ),
                     ),
+              const SizedBox(height: 16),
+              TextButton(
+                onPressed: () {
+                  ClientHelpers.playSound();
+                  setState(() => _isLoginMode = !_isLoginMode);
+                },
+                child: Text(
+                  _isLoginMode ? 'ليس لديك حساب؟ إنشاء حساب جديد' : 'لديك حساب بالفعل؟ تسجيل الدخول',
+                  style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+}
+
+InputDecoration _dec(String label, IconData icon) {
+  return InputDecoration(
+    labelText: label,
+    labelStyle: const TextStyle(color: Colors.white70),
+    prefixIcon: Icon(icon, color: Colors.amber),
+    filled: true,
+    fillColor: const Color(0xFF1E1E1E),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide.none,
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Colors.amber),
+    ),
+  );
+}
+}
