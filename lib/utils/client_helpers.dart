@@ -250,9 +250,7 @@ class ClientHelpers {
       final extra = ((config?['normalExtraPerKm'] ?? 3) as num).toDouble();
       price = dist <= baseKm ? base : base + ((dist - baseKm).ceil() * extra);
     }
-    if (pct > 0) price = price * (1 - (pct / 100));
-    if (fixed > 0) price = (price - fixed) < 0 ? 0 : (price - fixed);
-    if (pct > 0) price = price * (1 - (pct / 100));
+        if (pct > 0) price = price * (1 - (pct / 100));
     if (fixed > 0) price = (price - fixed) < 0 ? 0 : (price - fixed);
     return double.parse(price.toStringAsFixed(1));
   }
@@ -267,3 +265,4 @@ class ClientHelpers {
     }
   }
 }
+
