@@ -442,4 +442,56 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                       children: [
                         if (_selectingStep != 3)
                           Expanded(
-                            child: ElevatedButton(
+                            
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.amber,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        onPressed: () {
+                          ClientHelpers.playSound();
+                          setState(() => _selectingStep = 3);
+                        },
+                        child: const Text(
+                          'تأكيد النقطة والمتابعة',
+                          style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                      ),
+                    ),
+                  if (_selectingStep == 3)
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        onPressed: _isCalculating
+                            ? null
+                            : () {
+                                ClientHelpers.playSound();
+                                Navigator.pop(context, {
+                                  'pickupLat': _pickupLatLng.latitude,
+                                  'pickupLng': _pickupLatLng.longitude,
+                                  'pickupAddress': _pickupAddress,
+                                  'dropLat': _dropLatLng.latitude,
+                                  'dropLng': _dropLatLng.longitude,
+                                  'dropAddress': _dropAddress,
+                                  'distanceKm': _distanceKm,
+                                  'estimatedPrice': _estimatedPrice,
+                                });
+                              },
+                        child: const Text(
+                          'اعتماد المسار والتسعيرة',
+                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
