@@ -275,7 +275,7 @@ class ClientHelpers {
   static double calculateDeliveryPrice({
     double totalDistanceKm = 1.0,
     bool isRide = false,
-    Stri.map((c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))ng vehicleType = 'bike',
+    String vehicleType = 'bike',
     double durationMinutes = 0.0,
   }) =>
       calculateDeliveryFee(
