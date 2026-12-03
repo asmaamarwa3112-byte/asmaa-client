@@ -271,23 +271,11 @@ class ClientHelpers {
         lastDestination,
       ],
     };
-  }
-
-    static double calculateDeliveryPrice([double distanceKm = 1.0, bool isRide = false]) =>
-      calculateDeliveryFee(distanceKm, isRide: isRide);
-
-
-  static Future<void> callPhone(String phone) async {
-    final uri = Uri.parse('tel:$phone');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    }
-  }
-
-    static double calculateDeliveryPrice({
+  } 
+  static double calculateDeliveryPrice({
     double totalDistanceKm = 1.0,
     bool isRide = false,
-    String vehicleType = 'bike',
+    Stri.map((c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))ng vehicleType = 'bike',
     double durationMinutes = 0.0,
   }) =>
       calculateDeliveryFee(
@@ -296,3 +284,19 @@ class ClientHelpers {
         vehicleType: vehicleType,
         durationMinutes: durationMinutes,
       );
+
+  static Future<void> callPhone(String phone) async {
+    final uri = Uri.parse('tel:$phone');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    }
+  }
+
+  static Future<void> openExternalMap(double lat, double lng) async {
+    final uri = Uri.https('://google.com', '/maps/search/', {
+      'api': '1',
+      'query': '$lat,$lng',
+    });
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+}
