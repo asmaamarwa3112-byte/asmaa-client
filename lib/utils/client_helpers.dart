@@ -272,3 +272,22 @@ class ClientHelpers {
       ],
     };
   }
+
+  static double calculateDeliveryPrice(double distanceKm, {bool isRide = false}) =>
+      calculateDeliveryFee(distanceKm, isRide: isRide);
+
+  static Future<void> callPhone(String phone) async {
+    final uri = Uri.parse('tel:$phone');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    }
+  }
+
+  static Future<void> openExternalMap(double lat, double lng) async {
+    final uri = Uri.https('://google.com', '/maps/search/', {
+      'api': '1',
+      'query': '$lat,$lng',
+    });
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+}
