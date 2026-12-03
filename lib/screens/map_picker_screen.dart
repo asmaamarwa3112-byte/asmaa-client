@@ -402,4 +402,88 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Expanded(
+                                                  Expanded(
+                          child: InkWell(
+                            onTap: () => setState(() => _selectingStep = 2),
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: _selectingStep == 2 ? Colors.red.withOpacity(0.18) : Colors.black26,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: _selectingStep == 2 ? Colors.redAccent : Colors.grey.shade800),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('2. نقطة الوصول', style: TextStyle(color: Colors.redAccent, fontSize: 11)),
+                                  Text(_lastAddress, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(color: Colors.black38, borderRadius: BorderRadius.circular(10)),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            _isCalculating ? 'جاري حساب المسافة...' : 'المسافة: $_totalDistanceKm كم',
+                            style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                          Text(
+                            '${_estimatedPrice.toStringAsFixed(0)} ج.م',
+                            style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 18),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: _selectingStep != 3
+                          ? ElevatedButton(
+                              style: ElevatedButton.styleFrom(backgroundColor: Colors.amber, padding: const EdgeInsets.symmetric(vertical: 13)),
+                              onPressed: () => _setPinAt(_currentCenter),
+                              child: Text(
+                                _selectingStep == 1 ? 'تثبيت نقطة الانطلاق' : 'تثبيت نقطة الوصول',
+                                style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 15),
+                              ),
+                            )
+                          : ElevatedButton(
+                              style: ElevatedButton.styleFrom(backgroundColor: Colors.green, padding: const EdgeInsets.symmetric(vertical: 13)),
+                              onPressed: _isCalculating
+                                  ? null
+                                  : () {
+                                      ClientHelpers.playSound();
+                                      Navigator.pop(context, {
+                                        'pickupLat': _firstDestination!.latitude,
+                                        'pickupLng': _firstDestination!.longitude,
+                                        'pickupAddress': _firstAddress,
+                                        'dropLat': _lastDestination!.latitude,
+                                        'dropLng': _lastDestination!.longitude,
+                                        'dropAddress': _lastAddress,
+                                        'distanceKm': _totalDistanceKm,
+                                        'durationMinutes': _durationMinutes,
+                                        'estimatedPrice': _estimatedPrice,
+                                        'vehicleType': _selectedVehicleType,
+                                      });
+                                    },
+                              child: const Text('اعتماد المسار والتسعيرة', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
