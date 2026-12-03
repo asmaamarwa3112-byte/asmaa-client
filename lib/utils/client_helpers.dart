@@ -284,11 +284,15 @@ class ClientHelpers {
     }
   }
 
-  static Future<void> openExternalMap(double lat, double lng) async {
-    final uri = Uri.https('://google.com', '/maps/search/', {
-      'api': '1',
-      'query': '$lat,$lng',
-    });
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
-}
+    static double calculateDeliveryPrice({
+    double totalDistanceKm = 1.0,
+    bool isRide = false,
+    String vehicleType = 'bike',
+    double durationMinutes = 0.0,
+  }) =>
+      calculateDeliveryFee(
+        totalDistanceKm,
+        isRide: isRide,
+        vehicleType: vehicleType,
+        durationMinutes: durationMinutes,
+      );
