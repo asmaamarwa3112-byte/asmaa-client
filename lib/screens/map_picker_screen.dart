@@ -401,8 +401,51 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                               label: const Text('موتوسيكل'),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                                                  Expanded(
+                                                    const SizedBox(width: 8),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _selectedVehicleType == 'car' ? Colors.amber : const Color(0xFF262626),
+                                foregroundColor: _selectedVehicleType == 'car' ? Colors.black : Colors.white,
+                              ),
+                              onPressed: () {
+                                setState(() => _selectedVehicleType = 'car');
+                                _loadNearestCaptain();
+                                _recalculateTrip();
+                              },
+                              icon: const Icon(Icons.directions_car),
+                              label: const Text('سيارة'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => setState(() => _selectingStep = 1),
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: _selectingStep == 1 ? Colors.green.withOpacity(0.18) : Colors.black26,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: _selectingStep == 1 ? Colors.green : Colors.grey.shade800),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('1. نقطة الانطلاق', style: TextStyle(color: Colors.greenAccent, fontSize: 11)),
+                                  Text(_firstAddress, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+
                           child: InkWell(
                             onTap: () => setState(() => _selectingStep = 2),
                             child: Container(
