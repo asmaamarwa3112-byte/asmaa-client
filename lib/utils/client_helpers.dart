@@ -273,8 +273,9 @@ class ClientHelpers {
     };
   }
 
-  static double calculateDeliveryPrice(double distanceKm, {bool isRide = false}) =>
+    static double calculateDeliveryPrice([double distanceKm = 1.0, bool isRide = false]) =>
       calculateDeliveryFee(distanceKm, isRide: isRide);
+
 
   static Future<void> callPhone(String phone) async {
     final uri = Uri.parse('tel:$phone');
