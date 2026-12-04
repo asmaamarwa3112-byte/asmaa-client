@@ -12,9 +12,15 @@ workflows:
           mv pubspec_bkp.yaml pubspec.yaml
           rm -rf lib && mv lib_bkp lib
           cp google-services.json android/app/google-services.json || true
-          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 35/g' android/app/build.gradle* || true
-          sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 35/g' android/app/build.gradle* || true
-          sed -i 's/<manifest xmlns:android="http:\/\/https://android.com\/apk\/res\/android">/<manifest xmlns:android="http:\/\/https://android.com\/apk\/res\/android">\n    <uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"\/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"\/>\n    <uses-permission android:name="android.permission.CAMERA"\/>\n    <uses-permission android:name="android.permission.VIBRATE"\/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"\/>/g' android/app/src/main/AndroidManifest.xml || true
+          python3 -c '
+          import glob
+          for p in glob.glob("android/**/build.gradle*", recursive=True):
+              txt = open(p).read()
+              txt = txt.replace("flutter.compileSdkVersion", "35").replace("flutter.targetSdkVersion", "35")
+              open(p, "w").write(txt)
+          with open("android/build.gradle" if glob.glob("android/build.gradle") else "android/build.gradle.kts", "a") as f:
+              f.write("\nsubprojects { afterEvaluate { if (project.hasProperty(\"android\")) { project.android { compileSdkVersion 35 } } } }\n")
+          '
           flutter pub get
       - name: Build APK
         script: |
