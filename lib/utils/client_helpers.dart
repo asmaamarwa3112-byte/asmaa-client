@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -133,14 +134,16 @@ class ClientHelpers {
     return isSoundEnabled;
   }
 
-  static Future<void> playNotificationSound({String assetName = '', bool forceTest = false}) async {
+    static Future<void> playNotificationSound({String assetName = '', bool forceTest = false}) async {
     if (!isSoundEnabled && !forceTest) return;
     try {
       await HapticFeedback.heavyImpact();
-      await SystemSound.play(SystemSoundType.alert);
-      await Future.delayed(const Duration(milliseconds: 180));
-      await SystemSound.play(SystemSoundType.click);
-    } catch (_) {}
+      await FlutterRingtonePlayer().playNotification(looping: false, volume: 1.0, asAlarm: false);
+    } catch (_) {
+      try {
+        await SystemSound.play(SystemSoundType.alert);
+      } catch (_) {}
+    }
   }
 
   static Future<void> playSound([String? type]) async => await playNotificationSound();
@@ -167,24 +170,23 @@ class ClientHelpers {
     final msg = Uri.encodeComponent(
       customMessage ?? 'السلام عليكم، أحتاج مساعدة بخصوص طلبي في تطبيق أسماء المصطفى.',
     );
-    final waScheme = Uri.parse('whatsapp://send?phone=$supportWhatsAppInternational&text=$msg');
-    final waWeb = Uri.parse('https://wa.me');
-    final telUri = Uri.parse('tel:$supportPhone');
+    final cleanPhone = supportWhatsAppInternational.replaceAll(RegExp(r'[^0-9]'), '');
+    final intlPhone = cleanPhone.startsWith('0') ? '2$cleanPhone' : cleanPhone;
 
-    try {
-      if (await canLaunchUrl(waScheme)) {
-        return await launchUrl(waScheme, mode: LaunchMode.externalApplication);
-      }
-      if (await launchUrl(waWeb, mode: LaunchMode.externalApplication)) {
-        return true;
-      }
-    } catch (_) {}
+    final urls = [
+      Uri.parse('https://whatsapp.com'),
+      Uri.parse('https://wa.me'),
+      Uri.parse('whatsapp://send?phone=$intlPhone&text=$msg'),
+      Uri.parse('tel:$supportPhone'),
+    ];
 
-    try {
-      return await launchUrl(telUri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      return false;
+    for (final uri in urls) {
+      try {
+        final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (launched) return true;
+      } catch (_) {}
     }
+    return false;
   }
 
   static double calculateApproxRoadDistanceKm(LatLng p1, LatLng p2) {
