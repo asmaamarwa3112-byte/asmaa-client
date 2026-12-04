@@ -215,14 +215,16 @@ class ClientHelpers {
       if (captainLocation != null) waypoints.add(captainLocation);
       waypoints.add(firstDestination);
       waypoints.add(lastDestination);
-
-      final coordsString = waypoints.map((p) => '${p.longitude},${p.latitude}').join(';');
-      final url = Uri.parse(
-        'https://project-osrm.org',
+              final coordsString = waypoints.map((p) => '${p.longitude},${p.latitude}').join(';');
+            final url = Uri.https(
+        'routing.openstreetmap.de',
+        '/routed-car/route/v1/driving/$coordsString',
+        {'overview': 'full', 'geometries': 'geojson'},
       );
 
       final response = await http.get(url).timeout(const Duration(seconds: 8));
       if (response.statusCode == 200) {
+        
         final data = json.decode(response.body);
         final routes = data['routes'] as List?;
         if (routes != null && routes.isNotEmpty) {
