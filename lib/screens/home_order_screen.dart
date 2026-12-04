@@ -643,7 +643,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       TextButton(onPressed: () => _openCategoryStoresSheet(_selectedCategory), child: const Text('تغيير', style: TextStyle(color: _brandColor))),
                     ],
                   ),
-                ),
+                 ),
+            ],
               if (_isRide) ...[
                 const SizedBox(height: 12),
                 Row(
