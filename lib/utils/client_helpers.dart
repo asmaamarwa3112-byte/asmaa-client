@@ -166,28 +166,32 @@ class ClientHelpers {
     return {'name': '', 'phone': '', 'email': '', 'address': ''};
   }
 
-  static Future<bool> openSupportWhatsApp({String? customMessage}) async {
+    static Future<bool> openSupportWhatsApp({String? customMessage}) async {
     final msg = Uri.encodeComponent(
       customMessage ?? 'السلام عليكم، أحتاج مساعدة بخصوص طلبي في تطبيق أسماء المصطفى.',
     );
     final cleanPhone = supportWhatsAppInternational.replaceAll(RegExp(r'[^0-9]'), '');
     final intlPhone = cleanPhone.startsWith('0') ? '2$cleanPhone' : cleanPhone;
 
-    final urls = [
-      Uri.parse('https://whatsapp.com'),
-      Uri.parse('https://wa.me'),
-      Uri.parse('whatsapp://send?phone=$intlPhone&text=$msg'),
-      Uri.parse('tel:$supportPhone'),
-    ];
+    final appUri = Uri.parse('whatsapp://send?phone=$intlPhone&text=$msg');
+    final webUri = Uri.https('wa.me', '/$intlPhone', {'text': customMessage ?? 'السلام عليكم، أحتاج مساعدة بخصوص طلبي في تطبيق أسماء المصطفى.'});
+    final telUri = Uri.parse('tel:$supportPhone');
 
-    for (final uri in urls) {
-      try {
-        final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-        if (launched) return true;
-      } catch (_) {}
+    try {
+      if (await launchUrl(appUri, mode: LaunchMode.externalApplication)) return true;
+    } catch (_) {}
+
+    try {
+      if (await launchUrl(webUri, mode: LaunchMode.externalApplication)) return true;
+    } catch (_) {}
+
+    try {
+      return await launchUrl(telUri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
     }
-    return false;
-  }
+    }
+  
 
   static double calculateApproxRoadDistanceKm(LatLng p1, LatLng p2) {
     const double earthRadius = 6371.0;
