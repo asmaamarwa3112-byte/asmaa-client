@@ -367,6 +367,53 @@ class _CartScreenState extends State<CartScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                            const Text('الإجمالي النهائي المعتمد:', style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 15)),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              if (finalPrice < widget.approvedPrice)
+                                Text(
+                                  '${widget.approvedPrice.toStringAsFixed(0)} ج.م',
+                                  style: const TextStyle(color: Colors.black45, decoration: TextDecoration.lineThrough, fontSize: 12),
+                                ),
+                              Text(
+                                '${finalPrice.toStringAsFixed(0)} ج.م',
+                                style: const TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 20),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 54,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green.shade700,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    onPressed: _isSubmitting ? null : _confirmAndSendOrder,
+                    icon: const Icon(Icons.check_circle_outline, color: Colors.white, size: 24),
+                    label: _isSubmitting
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : Text(
+                            'اعتماد وإرسال الطلب (${finalPrice.toStringAsFixed(0)} ج.م)',
+                            style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _card({required String title, required IconData icon, required List<Widget> children}) {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -404,3 +451,4 @@ class _CartScreenState extends State<CartScreen> {
       ),
     );
   }
+}
