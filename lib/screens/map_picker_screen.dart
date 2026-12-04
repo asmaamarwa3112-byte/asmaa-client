@@ -40,15 +40,14 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
   LatLng? _firstDestination;
   LatLng? _lastDestination;
 
-  String _firstAddress = 'حرّك الخريطة ثم اضغط تثبيت الوجهة الأولى';
-  String _lastAddress = 'حرّك الخريطة ثم اضغط تثبيت الوجهة الأخيرة';
+  String _firstAddress = 'حرّك الخريطة ثم اضغط تثبيت نقطة الانطلاق';
+  String _lastAddress = 'حرّك الخريطة ثم اضغط تثبيت نقطة الوصول';
   String _livePinAddress = 'جاري تحديد المنطقة والشارع...';
 
   int _selectingStep = 1;
   int _mapStyleIndex = 0;
   late String _selectedVehicleType;
 
-  double _firstToLastKm = 0.0;
   double _totalDistanceKm = 0.0;
   double _durationMinutes = 0.0;
   double _estimatedPrice = 0.0;
@@ -230,7 +229,6 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
 
     if (mounted) {
       setState(() {
-        _firstToLastKm = firstToLast;
         _totalDistanceKm = totalKm;
         _durationMinutes = mins;
         _estimatedPrice = price;
@@ -243,11 +241,11 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
   String _getTileUrl() {
     switch (_mapStyleIndex) {
       case 1:
-        return 'https://cartocdn.com{z}/{x}/{y}.png';
+        return 'https://arcgisonline.com{z}/{y}/{x}';
       case 2:
-        return 'https://cartocdn.com{z}/{x}/{y}.png';
+        return 'https://arcgisonline.com{z}/{y}/{x}';
       default:
-        return 'https://openstreetmap.org{z}/{x}/{y}.png';
+        return 'https://cartocdn.com{z}/{x}/{y}.png';
     }
   }
 
@@ -256,27 +254,30 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: const Color(0xFFF6F7F9),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF1E1E1E),
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black87,
+          elevation: 1,
           title: Text(
             _isRide ? 'تحديد مسار وصلني مشوار' : 'تحديد مسار الطلب',
-            style: const TextStyle(color: Colors.amber, fontSize: 16, fontWeight: FontWeight.bold),
+            style: const TextStyle(color: Colors.black87, fontSize: 16, fontWeight: FontWeight.bold),
           ),
           actions: [
             IconButton(
-              icon: const Icon(Icons.layers, color: Colors.amber),
+              tooltip: 'تغيير شكل الخريطة',
+              icon: const Icon(Icons.layers, color: Color(0xFF8E1C58)),
               onPressed: () => setState(() => _mapStyleIndex = (_mapStyleIndex + 1) % 3),
             ),
             IconButton(
-              icon: const Icon(Icons.refresh, color: Colors.white70),
+              tooltip: 'إعادة التحديد',
+              icon: const Icon(Icons.refresh, color: Colors.black54),
               onPressed: () {
                 setState(() {
                   _firstDestination = null;
                   _lastDestination = null;
                   _routePoints = [];
                   _totalDistanceKm = 0.0;
-                  _firstToLastKm = 0.0;
                   _estimatedPrice = 0.0;
                   _selectingStep = 1;
                 });
@@ -303,10 +304,10 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                 },
               ),
               children: [
-                TileLayer(urlTemplate: _getTileUrl(), userAgentPackageName: 'com.asmaa.client'),
+                TileLayer(urlTemplate: _getTileUrl()),
                 if (_routePoints.isNotEmpty)
                   PolylineLayer(
-                    polylines: [Polyline(points: _routePoints, strokeWidth: 5.0, color: Colors.blueAccent)],
+                    polylines: [Polyline(points: _routePoints, strokeWidth: 5.0, color: const Color(0xFF8E1C58))],
                   ),
                 MarkerLayer(
                   markers: [
@@ -315,10 +316,13 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                         point: _captainLatLng!,
                         width: 44,
                         height: 44,
-                        child: Icon(
-                          _selectedVehicleType == 'car' ? Icons.directions_car : Icons.motorcycle,
-                          color: Colors.amber,
-                          size: 36,
+                        child: Container(
+                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                          child: Icon(
+                            _selectedVehicleType == 'car' ? Icons.directions_car : Icons.motorcycle,
+                            color: const Color(0xFF8E1C58),
+                            size: 28,
+                          ),
                         ),
                       ),
                     if (_firstDestination != null)
@@ -349,14 +353,14 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(8)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(10)),
                         child: Text(
-                          _selectingStep == 1 ? 'حدد نقطة الانطلاق / الاستلام' : 'حدد نقطة الوصول / التسليم',
-                          style: const TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold),
+                          _selectingStep == 1 ? 'حرّك الخريطة لتحديد نقطة الانطلاق / المطعم' : 'حرّك الخريطة لتحديد عنوانك',
+                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                       ),
-                      Icon(Icons.location_pin, color: _selectingStep == 1 ? Colors.green : Colors.redAccent, size: 46),
+                      Icon(Icons.location_pin, color: _selectingStep == 1 ? Colors.green : Colors.red, size: 46),
                     ],
                   ),
                 ),
@@ -365,9 +369,9 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
               top: 16,
               right: 16,
               child: FloatingActionButton.small(
-                backgroundColor: const Color(0xFF1E1E1E),
+                backgroundColor: Colors.white,
                 onPressed: _initUserLocation,
-                child: const Icon(Icons.my_location, color: Colors.amber),
+                child: const Icon(Icons.my_location, color: Color(0xFF8E1C58)),
               ),
             ),
             Positioned(
@@ -375,151 +379,165 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
               left: 0,
               right: 0,
               child: Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
                 decoration: const BoxDecoration(
-                  color: Color(0xFF1A1A1A),
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                  boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 12, offset: Offset(0, -3))],
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_isRide) ...[
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_isRide) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: _selectedVehicleType == 'bike' ? const Color(0xFF8E1C58) : const Color(0xFFF2F3F5),
+                                  foregroundColor: _selectedVehicleType == 'bike' ? Colors.white : Colors.black87,
+                                  elevation: 0,
+                                  elevation: 0,
+                                ),
+                                onPressed: () {
+                                  setState(() => _selectedVehicleType = 'bike');
+                                  _loadNearestCaptain();
+                                  _recalculateTrip();
+                                },
+                                icon: const Icon(Icons.motorcycle),
+                                label: const Text('موتوسيكل'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: _selectedVehicleType == 'car' ? const Color(0xFF8E1C58) : const Color(0xFFF2F3F5),
+                                  foregroundColor: _selectedVehicleType == 'car' ? Colors.white : Colors.black87,
+                                  elevation: 0,
+                                ),
+                                onPressed: () {
+                                  setState(() => _selectedVehicleType = 'car');
+                                  _loadNearestCaptain();
+                                  _recalculateTrip();
+                                },
+                                icon: const Icon(Icons.directions_car),
+                                label: const Text('سيارة'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       Row(
                         children: [
                           Expanded(
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: _selectedVehicleType == 'bike' ? Colors.amber : const Color(0xFF262626),
-                                foregroundColor: _selectedVehicleType == 'bike' ? Colors.black : Colors.white,
+                            child: InkWell(
+                              onTap: () => setState(() => _selectingStep = 1),
+                              child: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: _selectingStep == 1 ? Colors.green.withOpacity(0.1) : const Color(0xFFF6F7F9),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: _selectingStep == 1 ? Colors.green : Colors.grey.shade300),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('1. نقطة الانطلاق', style: TextStyle(color: Colors.green, fontSize: 11, fontWeight: FontWeight.bold)),
+                                    Text(_firstAddress, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black87, fontSize: 12)),
+                                  ],
+                                ),
                               ),
-                              onPressed: () {
-                                setState(() => _selectedVehicleType = 'bike');
-                                _loadNearestCaptain();
-                                _recalculateTrip();
-                              },
-                              icon: const Icon(Icons.motorcycle),
-                              label: const Text('موتوسيكل'),
                             ),
                           ),
-                                                    const SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           Expanded(
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: _selectedVehicleType == 'car' ? Colors.amber : const Color(0xFF262626),
-                                foregroundColor: _selectedVehicleType == 'car' ? Colors.black : Colors.white,
+                            child: InkWell(
+                              onTap: () => setState(() => _selectingStep = 2),
+                              child: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: _selectingStep == 2 ? Colors.red.withOpacity(0.1) : const Color(0xFFF6F7F9),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: _selectingStep == 2 ? Colors.red : Colors.grey.shade300),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('2. نقطة الوصول', style: TextStyle(color: Colors.red, fontSize: 11, fontWeight: FontWeight.bold)),
+                                    Text(_lastAddress, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black87, fontSize: 12)),
+                                  ],
+                                ),
                               ),
-                              onPressed: () {
-                                setState(() => _selectedVehicleType = 'car');
-                                _loadNearestCaptain();
-                                _recalculateTrip();
-                              },
-                              icon: const Icon(Icons.directions_car),
-                              label: const Text('سيارة'),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 8),
-                    ],
-                    Row(
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            onTap: () => setState(() => _selectingStep = 1),
-                            child: Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: _selectingStep == 1 ? Colors.green.withOpacity(0.18) : Colors.black26,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: _selectingStep == 1 ? Colors.green : Colors.grey.shade800),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('1. نقطة الانطلاق', style: TextStyle(color: Colors.greenAccent, fontSize: 11)),
-                                  Text(_firstAddress, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12)),
-                                ],
-                              ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        decoration: BoxDecoration(color: const Color(0xFFF6F7F9), borderRadius: BorderRadius.circular(10)),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              _isCalculating ? 'جاري حساب المسافة...' : 'المسافة: $_totalDistanceKm كم',
+                              style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 13),
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-
-                          child: InkWell(
-                            onTap: () => setState(() => _selectingStep = 2),
-                            child: Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: _selectingStep == 2 ? Colors.red.withOpacity(0.18) : Colors.black26,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: _selectingStep == 2 ? Colors.redAccent : Colors.grey.shade800),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('2. نقطة الوصول', style: TextStyle(color: Colors.redAccent, fontSize: 11)),
-                                  Text(_lastAddress, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12)),
-                                ],
-                              ),
+                            Text(
+                              '${_estimatedPrice.toStringAsFixed(0)} ج.م',
+                              style: const TextStyle(color: Color(0xFF8E1C58), fontWeight: FontWeight.bold, fontSize: 18),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(color: Colors.black38, borderRadius: BorderRadius.circular(10)),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            _isCalculating ? 'جاري حساب المسافة...' : 'المسافة: $_totalDistanceKm كم',
-                            style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                          Text(
-                            '${_estimatedPrice.toStringAsFixed(0)} ج.م',
-                            style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 18),
-                          ),
-                        ],
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: _selectingStep != 3
-                          ? ElevatedButton(
-                              style: ElevatedButton.styleFrom(backgroundColor: Colors.amber, padding: const EdgeInsets.symmetric(vertical: 13)),
-                              onPressed: () => _setPinAt(_currentCenter),
-                              child: Text(
-                                _selectingStep == 1 ? 'تثبيت نقطة الانطلاق' : 'تثبيت نقطة الوصول',
-                                style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 15),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: _selectingStep != 3
+                            ? ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF8E1C58),
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                onPressed: () => _setPinAt(_currentCenter),
+                                child: Text(
+                                  _selectingStep == 1 ? 'تثبيت نقطة الانطلاق' : 'تثبيت نقطة الوصول',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                                ),
+                              )
+                            : ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.green,
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                onPressed: _isCalculating
+                                    ? null
+                                    : () {
+                                        ClientHelpers.playSound();
+                                        Navigator.pop(context, {
+                                          'pickupLat': _firstDestination!.latitude,
+                                          'pickupLng': _firstDestination!.longitude,
+                                          'pickupAddress': _firstAddress,
+                                          'dropLat': _lastDestination!.latitude,
+                                          'dropLng': _lastDestination!.longitude,
+                                          'dropAddress': _lastAddress,
+                                          'distanceKm': _totalDistanceKm,
+                                          'durationMinutes': _durationMinutes,
+                                          'estimatedPrice': _estimatedPrice,
+                                          'vehicleType': _selectedVehicleType,
+                                        });
+                                      },
+                                child: const Text('اعتماد المسار والتسعيرة', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
                               ),
-                            )
-                          : ElevatedButton(
-                              style: ElevatedButton.styleFrom(backgroundColor: Colors.green, padding: const EdgeInsets.symmetric(vertical: 13)),
-                              onPressed: _isCalculating
-                                  ? null
-                                  : () {
-                                      ClientHelpers.playSound();
-                                      Navigator.pop(context, {
-                                        'pickupLat': _firstDestination!.latitude,
-                                        'pickupLng': _firstDestination!.longitude,
-                                        'pickupAddress': _firstAddress,
-                                        'dropLat': _lastDestination!.latitude,
-                                        'dropLng': _lastDestination!.longitude,
-                                        'dropAddress': _lastAddress,
-                                        'distanceKm': _totalDistanceKm,
-                                        'durationMinutes': _durationMinutes,
-                                        'estimatedPrice': _estimatedPrice,
-                                        'vehicleType': _selectedVehicleType,
-                                      });
-                                    },
-                              child: const Text('اعتماد المسار والتسعيرة', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-                            ),
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -529,4 +547,3 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     );
   }
 }
-
