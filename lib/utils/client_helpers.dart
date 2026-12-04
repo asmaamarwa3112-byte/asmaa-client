@@ -272,15 +272,16 @@ class ClientHelpers {
       ],
     };
   } 
-  static double calculateDeliveryPrice({
+    static double calculateDeliveryPrice({
     double totalDistanceKm = 1.0,
     bool isRide = false,
+    bool? isRideService,
     String vehicleType = 'bike',
     double durationMinutes = 0.0,
   }) =>
       calculateDeliveryFee(
         totalDistanceKm,
-        isRide: isRide,
+        isRide: isRideService ?? isRide,
         vehicleType: vehicleType,
         durationMinutes: durationMinutes,
       );
