@@ -32,32 +32,33 @@ class _ClientMainLayoutState extends State<ClientMainLayout> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: const Color(0xFFF6F7F9),
         body: IndexedStack(
           index: _currentIndex,
           children: _pages,
         ),
         bottomNavigationBar: BottomNavigationBar(
           currentIndex: _currentIndex,
-          backgroundColor: const Color(0xFF1E1E1E),
-          selectedItemColor: const Color(0xFFFFFB300),
-          unselectedItemColor: Colors.white60,
+          backgroundColor: Colors.white,
+          selectedItemColor: const Color(0xFF8E1C58),
+          unselectedItemColor: Colors.black54,
+          type: BottomNavigationBarType.fixed,
           onTap: (index) {
             ClientHelpers.playSound();
             setState(() => _currentIndex = index);
           },
           items: const [
             BottomNavigationBarItem(
-              icon: Icon(Icons.delivery_dining),
-              label: 'طلب جديد',
+              icon: Icon(Icons.home_rounded),
+              label: 'الرئيسية',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.receipt_long),
+              icon: Icon(Icons.receipt_long_rounded),
               label: 'طلباتي',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.menu),
-              label: 'المزيد والدعم',
+              icon: Icon(Icons.menu_rounded),
+              label: 'المزيد',
             ),
           ],
         ),
@@ -76,8 +77,14 @@ class _MoreAndSupportTab extends StatefulWidget {
 class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
-  final _addressCtrl = TextEditingController();
+  final _streetCtrl = TextEditingController();
+  final _buildingCtrl = TextEditingController();
+  final _floorCtrl = TextEditingController();
+  final _aptCtrl = TextEditingController();
+  final _landmarkCtrl = TextEditingController();
   bool _savingProfile = false;
+
+  static const Color _brandColor = Color(0xFF8E1C58);
 
   @override
   void initState() {
@@ -89,7 +96,11 @@ class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
   void dispose() {
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
-    _addressCtrl.dispose();
+    _streetCtrl.dispose();
+    _buildingCtrl.dispose();
+    _floorCtrl.dispose();
+    _aptCtrl.dispose();
+    _landmarkCtrl.dispose();
     super.dispose();
   }
 
@@ -100,7 +111,11 @@ class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
     setState(() {
       _nameCtrl.text = (data['name'] ?? '').toString();
       _phoneCtrl.text = (data['phone'] ?? '').toString();
-      _addressCtrl.text = (data['address'] ?? '').toString();
+      _streetCtrl.text = (data['street'] ?? data['address'] ?? '').toString();
+      _buildingCtrl.text = (data['building'] ?? '').toString();
+      _floorCtrl.text = (data['floor'] ?? '').toString();
+      _aptCtrl.text = (data['apt'] ?? '').toString();
+      _landmarkCtrl.text = (data['landmark'] ?? '').toString();
     });
   }
 
@@ -109,144 +124,155 @@ class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
     if (uid.isEmpty) return;
     setState(() => _savingProfile = true);
     try {
+      final fullAddress = [
+        if (_streetCtrl.text.trim().isNotEmpty) 'شارع ${_streetCtrl.text.trim()}',
+        if (_buildingCtrl.text.trim().isNotEmpty) 'عمارة ${_buildingCtrl.text.trim()}',
+        if (_floorCtrl.text.trim().isNotEmpty) 'دور ${_floorCtrl.text.trim()}',
+        if (_aptCtrl.text.trim().isNotEmpty) 'شقة ${_aptCtrl.text.trim()}',
+        if (_landmarkCtrl.text.trim().isNotEmpty) 'بجوار ${_landmarkCtrl.text.trim()}',
+      ].join(' - ');
+
       await FirebaseFirestore.instance.collection('clients').doc(uid).set({
         'name': _nameCtrl.text.trim(),
         'phone': _phoneCtrl.text.trim(),
-        'address': _addressCtrl.text.trim(),
+        'address': fullAddress,
+        'street': _streetCtrl.text.trim(),
+        'building': _buildingCtrl.text.trim(),
+        'floor': _floorCtrl.text.trim(),
+        'apt': _aptCtrl.text.trim(),
+        'landmark': _landmarkCtrl.text.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
+
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم حفظ بياناتك بنجاح'), backgroundColor: Colors.green),
+        const SnackBar(content: Text('تم حفظ بياناتك وعنوانك بنجاح'), backgroundColor: Colors.green),
       );
     } catch (_) {} finally {
       if (mounted) setState(() => _savingProfile = false);
     }
   }
+  InputDecoration _dec(String label, IconData icon) => InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(fontSize: 12),
+        prefixIcon: Icon(icon, color: _brandColor, size: 20),
+        filled: true,
+        fillColor: const Color(0xFFF6F7F9),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: const Color(0xFFF6F7F9),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1E1E1E),
-        title: const Text('حسابي والدعم الفني', style: TextStyle(color: Color(0xFFFFFB300))),
+        backgroundColor: Colors.white,
+        elevation: 0.5,
+        title: const Text('حسابي والمزيد', style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold)),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         children: [
-          Card(
-            color: const Color(0xFF1E1E1E),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'بيانات العميل المحفوظة',
-                    style: TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 16),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'بياناتي وعنوان التوصيل المحفوظ',
+                  style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+                const SizedBox(height: 12),
+                TextField(controller: _nameCtrl, decoration: _dec('الاسم بالكامل', Icons.person)),
+                const SizedBox(height: 8),
+                TextField(controller: _phoneCtrl, keyboardType: TextInputType.phone, decoration: _dec('رقم الموبايل', Icons.phone)),
+                const SizedBox(height: 8),
+                TextField(controller: _streetCtrl, decoration: _dec('اسم الشارع الرئيسي / المنطقة', Icons.add_road)),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: TextField(controller: _buildingCtrl, decoration: _dec('رقم العمارة', Icons.apartment))),
+                    const SizedBox(width: 8),
+                    Expanded(child: TextField(controller: _floorCtrl, decoration: _dec('الدور', Icons.stairs))),
+                    const SizedBox(width: 8),
+                    Expanded(child: TextField(controller: _aptCtrl, decoration: _dec('الشقة', Icons.door_front_door))),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(controller: _landmarkCtrl, decoration: _dec('علامة مميزة بجوارك', Icons.pin_drop)),
+                const SizedBox(height: 14),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _brandColor,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _nameCtrl,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(
-                      labelText: 'الاسم بالكامل',
-                      labelStyle: TextStyle(color: Colors.white70),
-                      prefixIcon: Icon(Icons.person, color: Colors.amber),
-                    ),
+                  onPressed: _savingProfile ? null : _saveProfile,
+                  icon: const Icon(Icons.save, color: Colors.white),
+                  label: Text(
+                    _savingProfile ? 'جاري الحفظ...' : 'حفظ البيانات والعنوان',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                   ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _phoneCtrl,
-                    keyboardType: TextInputType.phone,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(
-                      labelText: 'رقم الهاتف',
-                      labelStyle: TextStyle(color: Colors.white70),
-                      prefixIcon: Icon(Icons.phone, color: Colors.amber),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _addressCtrl,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(
-                      labelText: 'العنوان التفصيلي',
-                      labelStyle: TextStyle(color: Colors.white70),
-                      prefixIcon: Icon(Icons.home_work, color: Colors.amber),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
-                    onPressed: _savingProfile ? null : _saveProfile,
-                    icon: const Icon(Icons.save, color: Colors.black),
-                    label: Text(
-                      _savingProfile ? 'جاري الحفظ...' : 'حفظ البيانات',
-                      style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 10),
-          Card(
-            color: const Color(0xFF1E1E1E),
-            child: ListTile(
-              leading: const Icon(Icons.chat, color: Colors.greenAccent),
-              title: const Text('تواصل مع الدعم الفني (واتساب)', style: TextStyle(color: Colors.white)),
-              subtitle: Text(ClientHelpers.supportPhone, style: const TextStyle(color: Colors.white60)),
-              onTap: () => ClientHelpers.openSupportWhatsApp(),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Card(
-            color: const Color(0xFF1E1E1E),
-            child: ListTile(
-              leading: const Icon(Icons.info_outline, color: Color(0xFFFFFB300)),
-              title: const Text('عن تطبيق أسماء المصطفى', style: TextStyle(color: Colors.white)),
-              subtitle: const Text(
-                'اضغط لعرض نبذة عن الخدمة والأسعار والتواصل',
-                style: TextStyle(color: Colors.white60, fontSize: 12),
-              ),
-              onTap: () async {
-                await ClientHelpers.syncAdminConfig();
-                if (!context.mounted) return;
-                showDialog(
-                  context: context,
-                  builder: (ctx) => Directionality(
-                    textDirection: TextDirection.rtl,
-                    child: AlertDialog(
-                      backgroundColor: const Color(0xFF1E1E1E),
-                      title: const Text('عن أسماء المصطفى للتوصيل', style: TextStyle(color: Colors.amber)),
-                      content: SingleChildScrollView(
-                        child: Text(
-                          ClientHelpers.aboutText,
-                          style: const TextStyle(color: Colors.white, height: 1.6),
+          const SizedBox(height: 12),
+          Container(
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.chat, color: Colors.green),
+                  title: const Text('تحدث معنا (واتساب الدعم الفني)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  subtitle: Text(ClientHelpers.supportPhone, style: const TextStyle(fontSize: 12)),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 15),
+                  onTap: () => ClientHelpers.openSupportWhatsApp(),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.info_outline, color: _brandColor),
+                  title: const Text('عن تطبيق أسماء المصطفى', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  subtitle: const Text('نبذة عن الخدمة والأسعار والتواصل', style: TextStyle(fontSize: 12)),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 15),
+                  onTap: () async {
+                    await ClientHelpers.syncAdminConfig();
+                    if (!context.mounted) return;
+                    showDialog(
+                      context: context,
+                      builder: (ctx) => Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: AlertDialog(
+                          backgroundColor: Colors.white,
+                          title: const Text('عن أسماء المصطفى للتوصيل', style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold)),
+                          content: SingleChildScrollView(
+                            child: Text(
+                              ClientHelpers.aboutText,
+                              style: const TextStyle(color: Colors.black87, height: 1.6),
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text('إغلاق', style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold)),
+                            ),
+                          ],
                         ),
                       ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('إغلاق', style: TextStyle(color: Colors.amber)),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 10),
-          Card(
-            color: const Color(0xFF1E1E1E),
-            child: ListTile(
-              leading: const Icon(Icons.logout, color: Colors.redAccent),
-              title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.redAccent)),
-              onTap: () async {
-                await FirebaseAuth.instance.signOut();
-              },
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.logout, color: Colors.red),
+                  title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 14)),
+                  onTap: () async {
+                    await FirebaseAuth.instance.signOut();
+                  },
+                ),
+              ],
             ),
           ),
         ],
