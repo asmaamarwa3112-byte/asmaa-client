@@ -20,12 +20,18 @@ class HomeOrderScreen extends StatefulWidget {
 class _HomeOrderScreenState extends State<HomeOrderScreen> {
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
-  final _addressCtrl = TextEditingController();
+  final _streetCtrl = TextEditingController();
+  final _buildingCtrl = TextEditingController();
+  final _floorCtrl = TextEditingController();
+  final _aptCtrl = TextEditingController();
+  final _landmarkCtrl = TextEditingController();
   final _detailsCtrl = TextEditingController();
 
   String _selectedCategory = 'مطاعم';
   String _selectedVehicleType = 'bike';
   String? _selectedZone;
+  String? _selectedStoreId;
+  String? _selectedStoreName;
 
   LatLng _pickupLoc = const LatLng(30.0444, 31.2357);
   LatLng _dropoffLoc = const LatLng(30.0444, 31.2357);
@@ -38,12 +44,14 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   bool _isSubmitting = false;
   File? _attachedImage;
 
-  final List<Map<String, dynamic>> _defaultCategories = [
-    {'title': 'مطاعم', 'icon': Icons.restaurant},
-    {'title': 'ماركت', 'icon': Icons.shopping_cart},
-    {'title': 'صيدليات', 'icon': Icons.local_pharmacy},
-    {'title': 'اطلب أي حاجة', 'icon': Icons.delivery_dining},
-    {'title': 'وصلني مشوار', 'icon': Icons.directions_car},
+  static const Color _brandColor = Color(0xFF8E1C58);
+
+  final List<Map<String, dynamic>> _categories = [
+    {'title': 'مطاعم', 'sub': 'قائمة المطاعم', 'icon': Icons.restaurant},
+    {'title': 'سوبرماركت', 'sub': 'مقاضي البيت', 'icon': Icons.shopping_cart},
+    {'title': 'صيدليات', 'sub': 'أدوية وروشتات', 'icon': Icons.local_pharmacy},
+    {'title': 'مساعد شخصي', 'sub': 'اطلب أي حاجة', 'icon': Icons.delivery_dining},
+    {'title': 'وصلني مشوار', 'sub': 'موتوسيكل أو سيارة', 'icon': Icons.directions_car},
   ];
 
   bool get _isRide => _selectedCategory == 'وصلني مشوار';
@@ -58,7 +66,11 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   void dispose() {
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
-    _addressCtrl.dispose();
+    _streetCtrl.dispose();
+    _buildingCtrl.dispose();
+    _floorCtrl.dispose();
+    _aptCtrl.dispose();
+    _landmarkCtrl.dispose();
     _detailsCtrl.dispose();
     super.dispose();
   }
@@ -69,23 +81,37 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     setState(() {
       _nameCtrl.text = (data['name'] ?? '').toString();
       _phoneCtrl.text = (data['phone'] ?? '').toString();
-      _addressCtrl.text = (data['address'] ?? '').toString();
+      _streetCtrl.text = (data['street'] ?? data['address'] ?? '').toString();
+      _buildingCtrl.text = (data['building'] ?? '').toString();
+      _floorCtrl.text = (data['floor'] ?? '').toString();
+      _aptCtrl.text = (data['apt'] ?? '').toString();
+      _landmarkCtrl.text = (data['landmark'] ?? '').toString();
       if ((data['zone'] ?? '').toString().isNotEmpty) {
         _selectedZone = data['zone'].toString();
       }
     });
   }
 
-  Future<void> _capturePhoto() async {
+  String _composeFullAddress() {
+    final parts = <String>[
+      if (_streetCtrl.text.trim().isNotEmpty) 'شارع ${_streetCtrl.text.trim()}',
+      if (_buildingCtrl.text.trim().isNotEmpty) 'عمارة ${_buildingCtrl.text.trim()}',
+      if (_floorCtrl.text.trim().isNotEmpty) 'دور ${_floorCtrl.text.trim()}',
+      if (_aptCtrl.text.trim().isNotEmpty) 'شقة ${_aptCtrl.text.trim()}',
+      if (_landmarkCtrl.text.trim().isNotEmpty) 'بجوار ${_landmarkCtrl.text.trim()}',
+    ];
+    return parts.join(' - ');
+  }
+
+  Future<void> _pickImage(ImageSource source) async {
     try {
       final picker = ImagePicker();
-      final picked = await picker.pickImage(source: ImageSource.camera, imageQuality: 75);
+      final picked = await picker.pickImage(source: source, imageQuality: 75);
       if (picked != null && mounted) {
         setState(() => _attachedImage = File(picked.path));
       }
     } catch (_) {}
   }
-
   Future<void> _openMap() async {
     await ClientHelpers.playSound();
     final result = await Navigator.push(
@@ -93,7 +119,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       MaterialPageRoute(
         builder: (_) => MapPickerScreen(
           isRideCategory: _isRide,
-          initialPickup: _isMapPicked ? _pickupLoc : null,
+          initialPickup: (_isMapPicked || _selectedStoreId != null) ? _pickupLoc : null,
           initialDropoff: _isMapPicked ? _dropoffLoc : null,
           initialVehicleType: _selectedVehicleType,
         ),
@@ -146,23 +172,28 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     }
     return null;
   }
+
   Future<void> _sendOrder() async {
     await ClientHelpers.playSound();
     final name = _nameCtrl.text.trim();
     final phone = _phoneCtrl.text.trim().replaceAll(RegExp(r'[^0-9]'), '');
-    final address = _addressCtrl.text.trim();
+    final fullAddress = _composeFullAddress();
     final details = _detailsCtrl.text.trim();
 
     if (_selectedZone == null || _selectedZone!.isEmpty) {
       _showMsg('يرجى اختيار الزون / المنطقة أولاً', Colors.red);
       return;
     }
-    if (name.isEmpty || phone.length < 10 || address.isEmpty) {
-      _showMsg('يرجى إدخال الاسم ورقم الهاتف والعنوان التفصيلي', Colors.red);
+    if (name.isEmpty || phone.length < 10) {
+      _showMsg('يرجى إدخال الاسم ورقم الهاتف الصحيح', Colors.red);
+      return;
+    }
+    if (_streetCtrl.text.trim().isEmpty || _buildingCtrl.text.trim().isEmpty) {
+      _showMsg('يرجى إدخال اسم الشارع ورقم العمارة بالتفصيل', Colors.red);
       return;
     }
     if (!_isMapPicked) {
-      _showMsg('يرجى تثبيت نقطة الانطلاق والوصول على الخريطة أولاً', Colors.red);
+      _showMsg('يرجى تثبيت المسار على الخريطة أولاً', Colors.red);
       return;
     }
     if (!_isRide && _distanceKm > 10.0) {
@@ -195,7 +226,12 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         await FirebaseFirestore.instance.collection('clients').doc(uid).set({
           'name': name,
           'phone': phone,
-          'address': address,
+          'address': fullAddress,
+          'street': _streetCtrl.text.trim(),
+          'building': _buildingCtrl.text.trim(),
+          'floor': _floorCtrl.text.trim(),
+          'apt': _aptCtrl.text.trim(),
+          'landmark': _landmarkCtrl.text.trim(),
           'zone': _selectedZone,
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
@@ -227,8 +263,15 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'clientId': uid,
         'clientName': name,
         'clientPhone': phone,
-        'clientAddress': address,
+        'clientAddress': fullAddress,
+        'street': _streetCtrl.text.trim(),
+        'building': _buildingCtrl.text.trim(),
+        'floor': _floorCtrl.text.trim(),
+        'apt': _aptCtrl.text.trim(),
+        'landmark': _landmarkCtrl.text.trim(),
         'category': _selectedCategory,
+        'storeId': _selectedStoreId ?? '',
+        'storeName': _selectedStoreName ?? '',
         'orderType': _isRide ? 'ride' : 'normal',
         'vehicleType': _isRide ? _selectedVehicleType : 'bike',
         'zone': _selectedZone,
@@ -281,8 +324,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   void _showMsg(String text, Color color) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
   }
-
-  Widget _buildZoneSelector() {
+  Widget _buildZoneHeader() {
     return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance.collection('zones').snapshots(),
       builder: (context, snapshot) {
@@ -295,23 +337,114 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         }
         final zones = EgyptZones.mergeWithAdminZones(adminZones);
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E1E1E),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.grey.shade700),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 6, offset: Offset(0, 2))],
           ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              isExpanded: true,
-              dropdownColor: const Color(0xFF1E1E1E),
-              style: const TextStyle(color: Colors.white),
-              value: zones.contains(_selectedZone) ? _selectedZone : null,
-              hint: const Text('اختر منطقتك / الزون في مصر', style: TextStyle(color: Colors.white60)),
-              items: zones.map((z) => DropdownMenuItem<String>(value: z, child: Text(z))).toList(),
-              onChanged: (val) => setState(() => _selectedZone = val),
+          child: Row(
+            children: [
+              const Icon(Icons.location_on, color: _brandColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: zones.contains(_selectedZone) ? _selectedZone : null,
+                    hint: const Text('التوصيل إلى: اختر الزون / المنطقة', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 13)),
+                    items: zones.map((z) => DropdownMenuItem<String>(value: z, child: Text('التوصيل إلى: $z', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)))).toList(),
+                    onChanged: (val) => setState(() {
+                      _selectedZone = val;
+                      _selectedStoreId = null;
+                      _selectedStoreName = null;
+                    }),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildAdminStoresList() {
+    if (_isRide || _selectedCategory == 'مساعد شخصي') return const SizedBox.shrink();
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance.collection('stores').snapshots(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) return const SizedBox.shrink();
+        final docs = snapshot.data!.docs.where((doc) {
+          final d = doc.data() as Map<String, dynamic>;
+          final cat = (d['category'] ?? 'مطاعم').toString();
+          final zone = (d['zone'] ?? '').toString();
+          final isActive = d['isActive'] ?? true;
+          if (isActive == false) return false;
+          if (cat != _selectedCategory) return false;
+          if (_selectedZone != null && zone.isNotEmpty && zone != _selectedZone) return false;
+          return true;
+        }).toList();
+
+        if (docs.isEmpty) return const SizedBox.shrink();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8, top: 4),
+              child: Text('اختر من قائمة $_selectedCategory المتاحة:', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87)),
             ),
-          ),
+            SizedBox(
+              height: 92,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: docs.length,
+                itemBuilder: (ctx, i) {
+                  final d = docs[i].data() as Map<String, dynamic>;
+                  final id = docs[i].id;
+                  final name = (d['name'] ?? 'متجر').toString();
+                  final lat = (d['lat'] ?? d['latitude']) as num?;
+                  final lng = (d['lng'] ?? d['longitude']) as num?;
+                  final isSelected = _selectedStoreId == id;
+
+                  return GestureDetector(
+                    onTap: () {
+                      ClientHelpers.playSound();
+                      setState(() {
+                        _selectedStoreId = id;
+                        _selectedStoreName = name;
+                        if (lat != null && lng != null) {
+                          _pickupLoc = LatLng(lat.toDouble(), lng.toDouble());
+                          _pickupAddress = name;
+                        }
+                      });
+                      _openMap();
+                    },
+                    child: Container(
+                      width: 120,
+                      margin: const EdgeInsets.only(left: 10),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isSelected ? _brandColor.withOpacity(0.1) : Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: isSelected ? _brandColor : Colors.grey.shade300, width: 1.5),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.storefront, color: isSelected ? _brandColor : Colors.black54, size: 28),
+                          const SizedBox(height: 6),
+                          Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: isSelected ? _brandColor : Colors.black87)),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
         );
       },
     );
@@ -327,13 +460,14 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     );
 
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: const Color(0xFFF6F7F9),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1E1E1E),
-        title: const Text('أسماء المصطفى للتوصيل', style: TextStyle(color: Color(0xFFFFFB300))),
+        backgroundColor: Colors.white,
+        elevation: 0.5,
+        title: const Text('أسماء المصطفى', style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 19)),
         actions: [
           IconButton(
-            icon: Icon(ClientHelpers.isSoundEnabled ? Icons.volume_up : Icons.volume_off, color: Colors.amber),
+            icon: Icon(ClientHelpers.isSoundEnabled ? Icons.volume_up : Icons.volume_off, color: _brandColor),
             onPressed: () async {
               await ClientHelpers.toggleSound();
               setState(() {});
@@ -346,58 +480,68 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              height: 88,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: _defaultCategories.length,
-                itemBuilder: (ctx, i) {
-                  final cat = _defaultCategories[i];
-                  final selected = _selectedCategory == cat['title'];
-                  return GestureDetector(
-                    onTap: () {
-                      ClientHelpers.playSound();
-                      setState(() => _selectedCategory = cat['title']);
-                    },
-                    child: Container(
-                      width: 92,
-                      margin: const EdgeInsets.only(left: 8),
-                      decoration: BoxDecoration(
-                        color: selected ? const Color(0xFFFFFB300) : const Color(0xFF1E1E1E),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: selected ? Colors.amber : Colors.grey.shade800),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(cat['icon'], color: selected ? Colors.black : Colors.amber),
-                          const SizedBox(height: 6),
-                          Text(
-                            cat['title'],
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: selected ? Colors.black : Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
+            _buildZoneHeader(),
+            const SizedBox(height: 14),
+            const Text('اكتشف خدماتنا', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87)),
+            const SizedBox(height: 10),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _categories.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                childAspectRatio: 2.3,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
               ),
+              itemBuilder: (ctx, i) {
+                final cat = _categories[i];
+                final selected = _selectedCategory == cat['title'];
+                return GestureDetector(
+                  onTap: () {
+                    ClientHelpers.playSound();
+                    setState(() {
+                      _selectedCategory = cat['title'];
+                      _selectedStoreId = null;
+                      _selectedStoreName = null;
+                    });
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: selected ? _brandColor : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2))],
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(cat['icon'], color: selected ? Colors.white : _brandColor, size: 28),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(cat['title'], style: TextStyle(color: selected ? Colors.white : Colors.black87, fontWeight: FontWeight.bold, fontSize: 13)),
+                              Text(cat['sub'], maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: selected ? Colors.white70 : Colors.black54, fontSize: 10)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
+            const SizedBox(height: 12),
             if (_isRide) ...[
-              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _selectedVehicleType == 'bike' ? Colors.amber : const Color(0xFF1E1E1E),
-                        foregroundColor: _selectedVehicleType == 'bike' ? Colors.black : Colors.white,
+                        backgroundColor: _selectedVehicleType == 'bike' ? _brandColor : Colors.white,
+                        foregroundColor: _selectedVehicleType == 'bike' ? Colors.white : Colors.black87,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      onPressed: () => setState(() => _selectedVehicleType = 'bike'),
-                      icon: const Icon(Icons.motorcycle),
-                      label: const Text('موتوسيكل (من 35 ج)'),
