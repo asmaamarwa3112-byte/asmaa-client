@@ -16,11 +16,16 @@ class AsmaaClientApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'عميل أسماء المصطفى',
+      title: 'أسماء المصطفى',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF121212),
-        primaryColor: Colors.amber,
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: const Color(0xFFF6F7F9),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF8E1C58),
+          brightness: Brightness.light,
+        ),
       ),
       home: const ClientSplashScreen(),
     );
