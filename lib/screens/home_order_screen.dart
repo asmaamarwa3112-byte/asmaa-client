@@ -449,3 +449,203 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       },
     );
   }
+  @override
+  Widget build(BuildContext context) {
+    final currentFee = ClientHelpers.calculateDeliveryFee(
+      _distanceKm,
+      isRide: _isRide,
+      vehicleType: _selectedVehicleType,
+      durationMinutes: _durationMinutes,
+    );
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF6F7F9),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0.5,
+        title: const Text('أسماء المصطفى', style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 19)),
+        actions: [
+          IconButton(
+            icon: Icon(ClientHelpers.isSoundEnabled ? Icons.volume_up : Icons.volume_off, color: _brandColor),
+            onPressed: () async {
+              await ClientHelpers.toggleSound();
+              setState(() {});
+            },
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildZoneHeader(),
+            const SizedBox(height: 14),
+            const Text('اكتشف خدماتنا', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87)),
+            const SizedBox(height: 10),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _categories.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                childAspectRatio: 2.3,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+              ),
+              itemBuilder: (ctx, i) {
+                final cat = _categories[i];
+                final selected = _selectedCategory == cat['title'];
+                return GestureDetector(
+                  onTap: () {
+                    ClientHelpers.playSound();
+                    setState(() {
+                      _selectedCategory = cat['title'];
+                      _selectedStoreId = null;
+                      _selectedStoreName = null;
+                    });
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: selected ? _brandColor : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2))],
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(cat['icon'], color: selected ? Colors.white : _brandColor, size: 28),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(cat['title'], style: TextStyle(color: selected ? Colors.white : Colors.black87, fontWeight: FontWeight.bold, fontSize: 13)),
+                              Text(cat['sub'], maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: selected ? Colors.white70 : Colors.black54, fontSize: 10)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            if (_isRide) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _selectedVehicleType == 'bike' ? _brandColor : Colors.white,
+                        foregroundColor: _selectedVehicleType == 'bike' ? Colors.white : Colors.black87,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: () => setState(() => _selectedVehicleType = 'bike'),
+                      icon: const Icon(Icons.motorcycle),
+                      label: const Text('موتوسيكل (من 35 ج)'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _selectedVehicleType == 'car' ? _brandColor : Colors.white,
+                        foregroundColor: _selectedVehicleType == 'car' ? Colors.white : Colors.black87,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: () => setState(() => _selectedVehicleType = 'car'),
+                      icon: const Icon(Icons.directions_car),
+                      label: const Text('سيارة (من 70 ج)'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
+            _buildAdminStoresList(),
+            InkWell(
+              onTap: _openMap,
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _isMapPicked ? Colors.green : _brandColor, width: 1.5),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.map_outlined, color: _isMapPicked ? Colors.green : _brandColor, size: 28),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _isMapPicked ? 'تم تثبيت المسار ($_distanceKm كم)' : 'تحديد نقطة الانطلاق والوصول على الخريطة',
+                            style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                          const SizedBox(height: 4),
+                          Text('التكلفة التقديرية: ${currentFee.toStringAsFixed(0)} ج.م', style: const TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.arrow_forward_ios, color: Colors.black45, size: 16),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('بيانات العميل والعنوان بالتفصيل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87)),
+                  const SizedBox(height: 10),
+                  TextField(controller: _nameCtrl, decoration: _dec('اسم العميل بالكامل', Icons.person)),
+                  const SizedBox(height: 8),
+                  TextField(controller: _phoneCtrl, keyboardType: TextInputType.phone, decoration: _dec('رقم الموبايل (01xxxxxxxxx)', Icons.phone)),
+                  const SizedBox(height: 8),
+                  TextField(controller: _streetCtrl, decoration: _dec('اسم الشارع الرئيسي / المنطقة', Icons.add_road)),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(child: TextField(controller: _buildingCtrl, decoration: _dec('رقم العمارة', Icons.apartment))),
+                      const SizedBox(width: 8),
+                      Expanded(child: TextField(controller: _floorCtrl, decoration: _dec('الدور', Icons.stairs))),
+                      const SizedBox(width: 8),
+                      Expanded(child: TextField(controller: _aptCtrl, decoration: _dec('الشقة', Icons.door_front_door))),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(controller: _landmarkCtrl, decoration: _dec('علامة مميزة بجوارك (مسجد، صيدلية...)', Icons.pin_drop)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _detailsCtrl,
+              maxLines: 3,
+              decoration: _dec(_isRide ? 'ملاحظات إضافية للكابتن...' : 'اكتب تفاصيل الطلب أو الأصناف المطلوبة...', Icons.edit_note),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(foregroundColor: _brandColor, side: const BorderSide(color: _brandColor), padding: const EdgeInsets.symmetric(vertical: 12)),
+                    onPressed: () => _pickImage(ImageSource.camera),
+                    icon: const Icon(Icons.camera_alt),
+                    label: const Text('تصوير بالكاميرا'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(foregroundColor: Colors.black87, side: BorderSide(color: Colors.grey.shade400), padding: const EdgeInsets.symmetric(vertical: 12)),
