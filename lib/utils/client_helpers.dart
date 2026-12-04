@@ -272,19 +272,26 @@ class ClientHelpers {
       ],
     };
   } 
-    static double calculateDeliveryPrice({
+     static double calculateDeliveryPrice({
     double totalDistanceKm = 1.0,
     bool isRide = false,
     bool? isRideService,
     String vehicleType = 'bike',
     double durationMinutes = 0.0,
-  }) =>
-      calculateDeliveryFee(
-        totalDistanceKm,
-        isRide: isRideService ?? isRide,
-        vehicleType: vehicleType,
-        durationMinutes: durationMinutes,
-      );
+    double discountPercent = 0.0,
+  }) {
+    final base = calculateDeliveryFee(
+      totalDistanceKm,
+      isRide: isRideService ?? isRide,
+      vehicleType: vehicleType,
+      durationMinutes: durationMinutes,
+    );
+    if (discountPercent > 0) {
+      return (base * (1 - (discountPercent / 100))).ceilToDouble();
+    }
+    return base;
+  }
+ 
 
   static Future<void> callPhone(String phone) async {
     final uri = Uri.parse('tel:$phone');
