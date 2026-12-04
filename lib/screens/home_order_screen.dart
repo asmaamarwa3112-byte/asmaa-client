@@ -29,12 +29,18 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   final _aptCtrl = TextEditingController();
   final _landmarkCtrl = TextEditingController();
   final _detailsCtrl = TextEditingController();
+  final _promoCtrl = TextEditingController();
 
   String _selectedCategory = 'مطاعم';
   String _selectedVehicleType = 'bike';
   String? _selectedZone;
   String? _selectedStoreId;
   String? _selectedStoreName;
+
+  String _appliedPromoCode = '';
+  double _discountPercent = 0.0;
+  double _discountFixed = 0.0;
+  bool _checkingPromo = false;
 
   LatLng _pickupLoc = const LatLng(30.0444, 31.2357);
   LatLng _dropoffLoc = const LatLng(30.0444, 31.2357);
@@ -77,8 +83,10 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     _aptCtrl.dispose();
     _landmarkCtrl.dispose();
     _detailsCtrl.dispose();
+    _promoCtrl.dispose();
     super.dispose();
   }
+
   Future<void> _initSavedProfile() async {
     final data = await ClientHelpers.loadClientProfile();
     if (!mounted) return;
@@ -105,9 +113,12 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       }
       if (perm == LocationPermission.whileInUse || perm == LocationPermission.always) {
         final pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.medium);
-        final api =
-            'https://bigdatacloud.net{pos.latitude}&longitude=${pos.longitude}&localityLanguage=ar';
-        final res = await http.get(Uri.parse(api)).timeout(const Duration(seconds: 6));
+        final api = Uri.https('api.bigdatacloud.net', '/data/reverse-geocode-client', {
+          'latitude': '${pos.latitude}',
+          'longitude': '${pos.longitude}',
+          'localityLanguage': 'ar',
+        });
+        final res = await http.get(api).timeout(const Duration(seconds: 6));
         if (res.statusCode == 200) {
           final data = json.decode(res.body);
           final rawText = '${data['locality'] ?? ''} ${data['city'] ?? ''} ${data['principalSubdivision'] ?? ''}';
@@ -133,6 +144,49 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       }
     } catch (_) {} finally {
       if (mounted) setState(() => _detectingZone = false);
+    }
+  }
+  Future<void> _applyPromoCode() async {
+    final code = _promoCtrl.text.trim().toUpperCase();
+    if (code.isEmpty) {
+      _showMsg('اكتب كود الخصم أولاً', Colors.orange);
+      return;
+    }
+    setState(() => _checkingPromo = true);
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('promo_codes')
+          .where('code', isEqualTo: code)
+          .limit(1)
+          .get();
+
+      if (snap.docs.isEmpty) {
+        setState(() {
+          _appliedPromoCode = '';
+          _discountPercent = 0.0;
+          _discountFixed = 0.0;
+        });
+        _showMsg('كود الخصم غير صحيح أو منتهي الصلاحية', Colors.red);
+        return;
+      }
+
+      final data = snap.docs.first.data();
+      if (data['isActive'] == false) {
+        _showMsg('هذا الكود غير مفعل حالياً', Colors.red);
+        return;
+      }
+
+      setState(() {
+        _appliedPromoCode = code;
+        _discountPercent = (data['discountPercent'] ?? data['percent'] ?? 0).toDouble();
+        _discountFixed = (data['discountFixed'] ?? data['amount'] ?? 0).toDouble();
+      });
+      await ClientHelpers.playSound();
+      _showMsg('تم تفعيل كود الخصم ($code) بنجاح!', Colors.green);
+    } catch (e) {
+      _showMsg('تعذر التحقق من الكود: $e', Colors.red);
+    } finally {
+      if (mounted) setState(() => _checkingPromo = false);
     }
   }
 
@@ -186,6 +240,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       });
     }
   }
+
   Future<String?> _validateDriverAvailability() async {
     final snap = await FirebaseFirestore.instance
         .collection('captains')
@@ -290,18 +345,26 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         uploadedImageUrl = await ref.getDownloadURL();
       }
 
-      final deliveryPrice = ClientHelpers.calculateDeliveryFee(
+      final originalPrice = ClientHelpers.calculateDeliveryFee(
         _distanceKm,
         isRide: _isRide,
         vehicleType: _selectedVehicleType,
         durationMinutes: _durationMinutes,
+      );
+      final finalPrice = ClientHelpers.calculateDeliveryPrice(
+        totalDistanceKm: _distanceKm,
+        isRide: _isRide,
+        vehicleType: _selectedVehicleType,
+        durationMinutes: _durationMinutes,
+        discountPercent: _discountPercent,
+        discountFixed: _discountFixed,
       );
       final adminProfit = ClientHelpers.calculateAdminProfit(
         _distanceKm,
         isRide: _isRide,
         vehicleType: _selectedVehicleType,
       );
-      final captainNet = double.parse((deliveryPrice - adminProfit).toStringAsFixed(2));
+      final captainNet = double.parse((finalPrice - adminProfit).clamp(0.0, double.infinity).toStringAsFixed(2));
 
       final orderRef = await FirebaseFirestore.instance.collection('orders').add({
         'clientId': uid,
@@ -320,6 +383,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'vehicleType': _isRide ? _selectedVehicleType : 'bike',
         'zone': _selectedZone,
         'details': details,
+        'promoCode': _appliedPromoCode,
+        'originalPrice': originalPrice,
         'storeLat': _pickupLoc.latitude,
         'storeLng': _pickupLoc.longitude,
         'pickupAddress': _pickupAddress,
@@ -328,13 +393,13 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'dropoffAddress': _dropoffAddress,
         'distanceKm': _distanceKm,
         'durationMinutes': _durationMinutes,
-        'estimatedPrice': deliveryPrice,
-        'deliveryPrice': deliveryPrice,
+        'estimatedPrice': finalPrice,
+        'deliveryPrice': finalPrice,
         'captainNet': captainNet,
         'clientAttachmentUrl': uploadedImageUrl,
         'invoiceAmount': 0.0,
         'invoiceImageUrl': '',
-        'totalWithInvoice': deliveryPrice,
+        'totalWithInvoice': finalPrice,
         'paymentMethod': 'نقدي',
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
@@ -343,7 +408,9 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       await FirebaseFirestore.instance.collection('admin_financials').doc(orderRef.id).set({
         'orderId': orderRef.id,
         'adminProfit': adminProfit,
-        'deliveryPrice': deliveryPrice,
+        'deliveryPrice': finalPrice,
+        'originalPrice': originalPrice,
+        'promoCode': _appliedPromoCode,
         'captainNet': captainNet,
         'orderType': _isRide ? 'ride' : 'normal',
         'vehicleType': _isRide ? _selectedVehicleType : 'bike',
@@ -355,19 +422,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       _detailsCtrl.clear();
       setState(() => _attachedImage = null);
 
-      if (!mounted) return;
-      _showMsg('تم إرسال طلبك بنجاح! التكلفة: ${deliveryPrice.toStringAsFixed(0)} ج.م', Colors.green);
-      Navigator.push(context, MaterialPageRoute(builder: (_) => const OrdersHistoryScreen()));
-    } catch (e) {
-      if (mounted) _showMsg('حدث خطأ أثناء الإرسال: $e', Colors.red);
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
-    }
-  }
-
-  void _showMsg(String text, Color color) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
-  }
   void _openCategoryStoresSheet(String categoryTitle) {
     showModalBottomSheet(
       context: context,
@@ -539,11 +593,19 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   }
   @override
   Widget build(BuildContext context) {
-    final currentFee = ClientHelpers.calculateDeliveryFee(
+    final originalFee = ClientHelpers.calculateDeliveryFee(
       _distanceKm,
       isRide: _isRide,
       vehicleType: _selectedVehicleType,
       durationMinutes: _durationMinutes,
+    );
+    final finalFee = ClientHelpers.calculateDeliveryPrice(
+      totalDistanceKm: _distanceKm,
+      isRide: _isRide,
+      vehicleType: _selectedVehicleType,
+      durationMinutes: _durationMinutes,
+      discountPercent: _discountPercent,
+      discountFixed: _discountFixed,
     );
 
     return Scaffold(
@@ -698,7 +760,11 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                     style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 13),
                                   ),
                                   const SizedBox(height: 4),
-                                  Text('التكلفة التقديرية: ${currentFee.toStringAsFixed(0)} ج.م', style: const TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 12)),
+                                  Text(
+                                    finalFee < originalFee
+                                        ? 'التكلفة بعد الخصم: ${finalFee.toStringAsFixed(0)} ج.م (بدلاً من ${originalFee.toStringAsFixed(0)} ج.م)'
+                                        : 'التكلفة التقديرية: ${finalFee.toStringAsFixed(0)} ج.م',
+                                    style: const TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 12),
                                 ],
                               ),
                             ),
@@ -707,8 +773,132 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _promoCtrl,
+                              style: const TextStyle(color: Colors.black87),
+                              decoration: _dec('كود الخصم / العروض (اختياري)', Icons.local_offer),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _brandColor,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: _checkingPromo ? null : _applyPromoCode,
+                            child: _checkingPromo
+                                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                                : const Text('تطبيق', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('بيانات العميل وعنوان التوصيل بالتفصيل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87)),
+                          const SizedBox(height: 10),
+                          TextField(controller: _nameCtrl, style: const TextStyle(color: Colors.black87), decoration: _dec('اسم العميل بالكامل', Icons.person)),
+                          const SizedBox(height: 8),
+                          TextField(controller: _phoneCtrl, keyboardType: TextInputType.phone, style: const TextStyle(color: Colors.black87), decoration: _dec('رقم الموبايل (01xxxxxxxxx)', Icons.phone)),
+                          const SizedBox(height: 8),
+                          TextField(controller: _streetCtrl, style: const TextStyle(color: Colors.black87), decoration: _dec('اسم الشارع الرئيسي / المنطقة', Icons.add_road)),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(child: TextField(controller: _buildingCtrl, style: const TextStyle(color: Colors.black87), decoration: _dec('رقم العمارة', Icons.apartment))),
+                              const SizedBox(width: 8),
+                              Expanded(child: TextField(controller: _floorCtrl, style: const TextStyle(color: Colors.black87), decoration: _dec('الدور', Icons.stairs))),
+                              const SizedBox(width: 8),
+                              Expanded(child: TextField(controller: _aptCtrl, style: const TextStyle(color: Colors.black87), decoration: _dec('الشقة', Icons.door_front_door))),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(controller: _landmarkCtrl, style: const TextStyle(color: Colors.black87), decoration: _dec('علامة مميزة بجوارك (مسجد، صيدلية...)', Icons.pin_drop)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _detailsCtrl,
+                      maxLines: 3,
+                      style: const TextStyle(color: Colors.black87),
+                      decoration: _dec(_isRide ? 'ملاحظات إضافية للكابتن...' : 'اكتب تفاصيل الطلب أو الأصناف المطلوبة...', Icons.edit_note),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(foregroundColor: _brandColor, side: const BorderSide(color: _brandColor), padding: const EdgeInsets.symmetric(vertical: 12)),
+                            onPressed: () => _pickImage(ImageSource.camera),
+                            icon: const Icon(Icons.camera_alt),
+                            label: const Text('تصوير بالكاميرا'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(foregroundColor: Colors.black87, side: BorderSide(color: Colors.grey.shade400), padding: const EdgeInsets.symmetric(vertical: 12)),
+                            onPressed: () => _pickImage(ImageSource.gallery),
+                            icon: const Icon(Icons.photo_library),
+                            label: const Text('من المعرض'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_attachedImage != null)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: Text('✓ تم إرفاق صورة بنجاح', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 12)),
+                      ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      height: 52,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _brandColor,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        onPressed: _isSubmitting ? null : _sendOrder,
+                        child: _isSubmitting
+                            ? const CircularProgressIndicator(color: Colors.white)
+                            : Text(
+                                'تأكيد وإرسال الطلب (${finalFee.toStringAsFixed(0)} ج.م)',
+                                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _dec(String label, IconData icon) => InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(fontSize: 12, color: Colors.black54),
+        prefixIcon: Icon(icon, color: _brandColor, size: 20),
+        filled: true,
+        fillColor: const Color(0xFFF6F7F9),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      );
+}
