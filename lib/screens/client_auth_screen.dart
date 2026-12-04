@@ -301,98 +301,138 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    const brandColor = Color(0xFF8E1C58);
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: const Color(0xFFF6F7F9),
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  children: [
-                    const Icon(Icons.delivery_dining, size: 70, color: Colors.amber),
-                    const SizedBox(height: 10),
-                    const Text('أسماء المصطفى للتوصيل', style: TextStyle(color: Colors.amber, fontSize: 22, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.amber), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                        onPressed: _isLoading ? null : _signInWithGoogle,
-                        icon: const Icon(Icons.g_mobiledata, color: Colors.amber, size: 30),
-                        label: const Text('الدخول السريع بضغطة واحدة عبر Google', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              padding: const EdgeInsets.all(20),
+              child: Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, 4))],
+                ),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: const BoxDecoration(color: Color(0xFFFCE4EC), shape: BoxShape.circle),
+                        child: const Icon(Icons.delivery_dining, size: 54, color: brandColor),
                       ),
-                    ),
-                    const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Text('أو باستخدام الهاتف / البريد', style: TextStyle(color: Colors.white54, fontSize: 12))),
-                    if (!_isLoginMode) ...[
-                      TextFormField(controller: _nameController, style: const TextStyle(color: Colors.white), decoration: _dec('الاسم بالكامل', Icons.person), validator: (v) => (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null),
                       const SizedBox(height: 12),
-                      TextFormField(controller: _phoneController, keyboardType: TextInputType.phone, style: const TextStyle(color: Colors.white), decoration: _dec('رقم الهاتف', Icons.phone), validator: (v) => (v == null || v.trim().length < 10) ? 'رقم غير صحيح' : null),
+                      const Text(
+                        'أسماء المصطفى للتوصيل',
+                        style: TextStyle(color: brandColor, fontSize: 21, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: brandColor),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onPressed: _isLoading ? null : _signInWithGoogle,
+                          icon: const Icon(Icons.g_mobiledata, color: brandColor, size: 30),
+                          label: const Text('الدخول السريع عبر Google', style: TextStyle(color: brandColor, fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 14),
+                        child: Text('أو باستخدام الهاتف / البريد', style: TextStyle(color: Colors.black54, fontSize: 13)),
+                      ),
+                      if (!_isLoginMode) ...[
+                        TextFormField(controller: _nameController, style: const TextStyle(color: Colors.black87), decoration: _dec('الاسم بالكامل', Icons.person)),
+                        const SizedBox(height: 12),
+                        TextFormField(controller: _phoneController, keyboardType: TextInputType.phone, style: const TextStyle(color: Colors.black87), decoration: _dec('رقم الهاتف (01xxxxxxxxx)', Icons.phone)),
+                        const SizedBox(height: 12),
+                        TextFormField(controller: _emailController, keyboardType: TextInputType.emailAddress, style: const TextStyle(color: Colors.black87), decoration: _dec('البريد الإلكتروني (اختياري)', Icons.email)),
+                        const SizedBox(height: 12),
+                      ] else ...[
+                        TextFormField(controller: _loginIdController, style: const TextStyle(color: Colors.black87), decoration: _dec('رقم الهاتف أو البريد الإلكتروني', Icons.person)),
+                        const SizedBox(height: 12),
+                      ],
+                      TextFormField(
+                        controller: _passwordController,
+                        obscureText: _obscurePassword,
+                        style: const TextStyle(color: Colors.black87),
+                        decoration: _dec('كلمة السر', Icons.lock).copyWith(
+                          suffixIcon: IconButton(
+                            icon: Icon(_obscurePassword ? Icons.visibility : Icons.visibility_off, color: Colors.black54),
+                            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                          ),
+                        ),
+                        validator: (v) => (v == null || v.length < 6) ? '6 أحرف على الأقل' : null,
+                      ),
+                      if (_isLoginMode)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: _showForgotPasswordDialog,
+                            child: const Text('نسيت كلمة السر؟', style: TextStyle(color: brandColor)),
+                          ),
+                        ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: brandColor,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onPressed: _isLoading ? null : _submitAuth,
+                          child: _isLoading
+                              ? const CircularProgressIndicator(color: Colors.white)
+                              : Text(
+                                  _isLoginMode ? 'دخول' : 'إنشاء حساب',
+                                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                                ),
+                        ),
+                      ),
                       const SizedBox(height: 12),
-                      TextFormField(controller: _emailController, keyboardType: TextInputType.emailAddress, style: const TextStyle(color: Colors.white), decoration: _dec('البريد الإلكتروني (اختياري)', Icons.email)),
-                      const SizedBox(height: 12),
-                    ] else ...[
-                      TextFormField(controller: _loginIdController, style: const TextStyle(color: Colors.white), decoration: _dec('رقم الهاتف أو البريد الإلكتروني', Icons.account_circle), validator: (v) => (v == null || v.trim().isEmpty) ? 'مطلوب' : null),
-                      const SizedBox(height: 12),
+                      TextButton(
+                        onPressed: () {
+                          ClientHelpers.playSound();
+                          setState(() => _isLoginMode = !_isLoginMode);
+                        },
+                        child: Text(
+                          _isLoginMode ? 'ليس لديك حساب؟ إنشاء حساب جديد' : 'لديك حساب بالفعل؟ تسجيل الدخول',
+                          style: const TextStyle(color: brandColor, fontWeight: FontWeight.bold),
+                        ),
+                      ),
                     ],
-                    TextFormField(
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      style: const TextStyle(color: Colors.white),
-                      decoration: _dec('كلمة السر', Icons.lock).copyWith(suffixIcon: IconButton(icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, color: Colors.grey), onPressed: () => setState(() => _obscurePassword = !_obscurePassword))),
-                      validator: (v) => (v == null || v.length < 6) ? '6 أحرف على الأقل' : null,
-                    ),
-                    if (_isLoginMode)
-                      Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _showForgotPasswordDialog, child: const Text('نسيت كلمة السر؟', style: TextStyle(color: Colors.amber)))),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.amber, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                        onPressed: _isLoading ? null : _submitAuth,
-                        child: _isLoading ? const CircularProgressIndicator(color: Colors.black) : Text(_isLoginMode ? 'دخول' : 'تسجيل', style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.bold)),
-                      ),
-                    ),
-              const SizedBox(height: 16),
-              TextButton(
-                onPressed: () {
-                  ClientHelpers.playSound();
-                  setState(() => _isLoginMode = !_isLoginMode);
-                },
-                  child: Text(
-                  _isLoginMode ? 'ليس لديك حساب؟ إنشاء حساب جديد' : 'لديك حساب بالفعل؟ تسجيل الدخول',
-                  style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold),
+                  ),
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
-    ),
-    ),
-  ),
-);
+    );
   }
+
   InputDecoration _dec(String label, IconData icon) {
+    const brandColor = Color(0xFF8E1C58);
     return InputDecoration(
-    labelText: label,
-    labelStyle: const TextStyle(color: Colors.white70),
-    prefixIcon: Icon(icon, color: Colors.amber),
-    filled: true,
-    fillColor: const Color(0xFF1E1E1E),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide.none,
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: Colors.amber),
-    ),
-  );
-}
+      labelText: label,
+      labelStyle: const TextStyle(color: Colors.black54, fontSize: 13),
+      prefixIcon: Icon(icon, color: brandColor),
+      filled: true,
+      fillColor: const Color(0xFFF6F7F9),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: brandColor, width: 1.5),
+      ),
+    );
+  }
 }
