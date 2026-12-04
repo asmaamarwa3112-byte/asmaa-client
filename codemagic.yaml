@@ -20,7 +20,7 @@ workflows:
               open(p, "w").write(txt)
           if glob.glob("android/build.gradle.kts"):
               with open("android/build.gradle.kts", "a") as f:
-                  f.write("\nsubprojects {\n    afterEvaluate {\n        extensions.findByType<com.android.build.gradle.BaseExtension>()?.compileSdkVersion(35)\n    }\n}\n")
+                  f.write("\nsubprojects {\n    plugins.withId(\"com.android.library\") {\n        extensions.configure<com.android.build.gradle.LibraryExtension> {\n            compileSdk = 35\n        }\n    }\n}\n")
           '
           flutter pub get
       - name: Build APK
