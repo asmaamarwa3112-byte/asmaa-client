@@ -12,6 +12,7 @@ class OrdersHistoryScreen extends StatefulWidget {
 class _OrdersHistoryScreenState extends State<OrdersHistoryScreen> {
   String _clientPhone = '';
   bool _loading = true;
+  static const Color _brandColor = Color(0xFF8E1C58);
 
   @override
   void initState() {
@@ -23,7 +24,7 @@ class _OrdersHistoryScreenState extends State<OrdersHistoryScreen> {
     final profile = await ClientHelpers.loadClientProfile();
     if (mounted) {
       setState(() {
-        _clientPhone = profile['phone'] ?? '';
+        _clientPhone = (profile['phone'] ?? '').toString();
         _loading = false;
       });
     }
@@ -38,6 +39,7 @@ class _OrdersHistoryScreenState extends State<OrdersHistoryScreen> {
       case 'picked_up':
         return 'جاري التوصيل إليك';
       case 'delivered':
+      case 'completed':
         return 'تم التسليم بنجاح';
       case 'cancelled':
         return 'ملغي';
@@ -49,15 +51,16 @@ class _OrdersHistoryScreenState extends State<OrdersHistoryScreen> {
   Color _statusColor(String status) {
     switch (status) {
       case 'pending':
-        return Colors.orange;
+        return Colors.orange.shade800;
       case 'accepted':
-        return Colors.blue;
+        return Colors.blue.shade700;
       case 'picked_up':
-        return Colors.purpleAccent;
+        return _brandColor;
       case 'delivered':
-        return Colors.green;
+      case 'completed':
+        return Colors.green.shade700;
       case 'cancelled':
-        return Colors.redAccent;
+        return Colors.red.shade700;
       default:
         return Colors.grey;
     }
@@ -68,16 +71,23 @@ class _OrdersHistoryScreenState extends State<OrdersHistoryScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: const Color(0xFFF6F7F9),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF1B5E20),
-          title: const Text('سجل طلباتي والتتبع', style: TextStyle(fontWeight: FontWeight.bold)),
+          backgroundColor: Colors.white,
+          elevation: 0.5,
+          title: const Text(
+            'سجل طلباتي والتتبع',
+            style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold),
+          ),
         ),
         body: _loading
-            ? const Center(child: CircularProgressIndicator(color: Colors.amber))
+            ? const Center(child: CircularProgressIndicator(color: _brandColor))
             : _clientPhone.isEmpty
                 ? const Center(
-                    child: Text('يرجى تسجيل الدخول لعرض طلباتك', style: TextStyle(color: Colors.white70)),
+                    child: Text(
+                      'يرجى تسجيل الدخول لعرض طلباتك',
+                      style: TextStyle(color: Colors.black54, fontSize: 15),
+                    ),
                   )
                 : StreamBuilder<QuerySnapshot>(
                     stream: FirebaseFirestore.instance
@@ -86,14 +96,18 @@ class _OrdersHistoryScreenState extends State<OrdersHistoryScreen> {
                         .snapshots(),
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator(color: Colors.amber));
+                        return const Center(child: CircularProgressIndicator(color: _brandColor));
                       }
                       final docs = snapshot.data?.docs ?? [];
                       if (docs.isEmpty) {
                         return const Center(
-                          child: Text('لا توجد طلبات مسجلة حتى الآن', style: TextStyle(color: Colors.white70, fontSize: 16)),
+                          child: Text(
+                            'لا توجد طلبات مسجلة حتى الآن',
+                            style: TextStyle(color: Colors.black54, fontSize: 16),
+                          ),
                         );
                       }
+
                       final sorted = docs.toList()
                         ..sort((a, b) {
                           final t1 = (a.data() as Map<String, dynamic>)['createdAt'] as Timestamp?;
@@ -101,82 +115,89 @@ class _OrdersHistoryScreenState extends State<OrdersHistoryScreen> {
                           if (t1 == null || t2 == null) return 0;
                           return t2.compareTo(t1);
                         });
+
                       return ListView.builder(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(14),
                         itemCount: sorted.length,
                         itemBuilder: (context, index) {
                           final d = sorted[index].data() as Map<String, dynamic>;
                           final status = (d['status'] ?? 'pending').toString();
-                          final driverPhone = (d['driverPhone'] ?? '').toString();
-                          final driverName = (d['driverName'] ?? '').toString();
-                          final price = d['finalPrice'] ?? d['price'] ?? 0;
+                          final driverPhone = (d['captainPhone'] ?? d['driverPhone'] ?? '').toString();
+                          final driverName = (d['captainName'] ?? d['driverName'] ?? '').toString();
+                          final price = d['totalWithInvoice'] ?? d['deliveryPrice'] ?? d['finalPrice'] ?? d['price'] ?? 0;
 
-                          return Card(
-                            color: const Color(0xFF1E1E1E),
+                          return Container(
                             margin: const EdgeInsets.only(bottom: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: _statusColor(status).withOpacity(0.2),
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(color: _statusColor(status)),
-                                        ),
-                                        child: Text(
-                                          _statusText(status),
-                                          style: TextStyle(color: _statusColor(status), fontWeight: FontWeight.bold, fontSize: 12),
-                                        ),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 5, offset: Offset(0, 2))],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: _statusColor(status).withOpacity(0.12),
+                                        borderRadius: BorderRadius.circular(8),
                                       ),
-                                      Text(
-                                        '$price ج.م',
-                                        style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 16),
+                                      child: Text(
+                                        _statusText(status),
+                                        style: TextStyle(color: _statusColor(status), fontWeight: FontWeight.bold, fontSize: 12),
+                                      ),
+                                    ),
+                                    Text(
+                                      '$price ج.م',
+                                      style: const TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 17),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  'القسم: ${d['category'] ?? d['orderType'] ?? 'توصيل'}',
+                                  style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 13),
+                                ),
+                                if ((d['details'] ?? '').toString().isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text('التفاصيل: ${d['details']}', style: const TextStyle(color: Colors.black87, fontSize: 13)),
+                                  ),
+                                const SizedBox(height: 6),
+                                Text('من: ${d['pickupAddress'] ?? ''}', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                                Text('إلى: ${d['dropoffAddress'] ?? d['clientAddress'] ?? ''}', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                                if (driverName.isNotEmpty) ...[
+                                  const Divider(height: 18),
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.delivery_dining, color: _brandColor, size: 22),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text('المندوب: $driverName', style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 13)),
+                                      ),
+                                      if (driverPhone.isNotEmpty)
+                                        IconButton(
+                                          icon: const Icon(Icons.phone, color: Colors.green),
+                                          onPressed: () => ClientHelpers.callPhone(driverPhone),
+                                        ),
+                                      IconButton(
+                                        icon: const Icon(Icons.map_outlined, color: _brandColor),
+                                        onPressed: () {
+                                          final lat = d['captainLat'] ?? d['dropLat'] ?? d['pickupLat'];
+                                          final lng = d['captainLng'] ?? d['dropLng'] ?? d['pickupLng'];
+                                          if (lat != null && lng != null) {
+                                            ClientHelpers.openExternalMap((lat as num).toDouble(), (lng as num).toDouble());
+                                          }
+                                        },
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: 10),
-                                  Text('النوع: ${d['orderType'] ?? 'توصيل'}', style: const TextStyle(color: Colors.white70)),
-                                  if ((d['details'] ?? '').toString().isNotEmpty)
-                                    Text('التفاصيل: ${d['details']}', style: const TextStyle(color: Colors.white)),
-                                  const SizedBox(height: 6),
-                                  Text('من: ${d['pickupAddress'] ?? ''}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
-                                  Text('إلى: ${d['dropAddress'] ?? ''}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
-                                  if (driverName.isNotEmpty) ...[
-                                    const Divider(color: Colors.white24),
-                                    Row(
-                                      children: [
-                                        const Icon(Icons.delivery_dining, color: Colors.amber, size: 20),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: Text('الكابتن: $driverName', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                                        ),
-                                        if (driverPhone.isNotEmpty)
-                                          IconButton(
-                                            icon: const Icon(Icons.phone, color: Colors.greenAccent),
-                                            onPressed: () => ClientHelpers.callPhone(driverPhone),
-                                          ),
-                                        IconButton(
-                                          icon: const Icon(Icons.map, color: Colors.green),
-                                          onPressed: () {
-                                            final lat = d['dropLat'] ?? d['pickupLat'];
-                                            final lng = d['dropLng'] ?? d['pickupLng'];
-                                            if (lat != null && lng != null) {
-                                              ClientHelpers.openExternalMap((lat as num).toDouble(), (lng as num).toDouble());
-                                            }
-                                          },
-                                        ),
-                                      ],
-                                    ),
-                                  ],
                                 ],
-                              ),
+                              ],
                             ),
                           );
                         },
