@@ -367,3 +367,40 @@ class _CartScreenState extends State<CartScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+  Widget _card({required String title, required IconData icon, required List<Widget> children}) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 5, offset: Offset(0, 2))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: _brandColor, size: 20),
+              const SizedBox(width: 8),
+              Text(title, style: const TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 15)),
+            ],
+          ),
+          const Divider(height: 18),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _row(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('$label ', style: const TextStyle(color: Colors.black54, fontSize: 13, fontWeight: FontWeight.bold)),
+          Expanded(child: Text(value, style: const TextStyle(color: Colors.black87, fontSize: 13))),
+        ],
+      ),
+    );
+  }
