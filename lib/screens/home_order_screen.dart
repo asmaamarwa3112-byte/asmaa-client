@@ -644,3 +644,148 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     ],
                   ),
                 ),
+              if (_isRide) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _selectedVehicleType == 'bike' ? _brandColor : Colors.white,
+                          foregroundColor: _selectedVehicleType == 'bike' ? Colors.white : Colors.black87,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () => setState(() => _selectedVehicleType = 'bike'),
+                        icon: const Icon(Icons.motorcycle),
+                        label: const Text('موتوسيكل (من 35 ج)'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _selectedVehicleType == 'car' ? _brandColor : Colors.white,
+                          foregroundColor: _selectedVehicleType == 'car' ? Colors.white : Colors.black87,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () => setState(() => _selectedVehicleType = 'car'),
+                        icon: const Icon(Icons.directions_car),
+                        label: const Text('سيارة (من 70 ج)'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: _openMap,
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: _isMapPicked ? Colors.green.shade50 : Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _isMapPicked ? Colors.green : _brandColor, width: 1.8),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(_isMapPicked ? Icons.check_circle : Icons.map_outlined, color: _isMapPicked ? Colors.green : _brandColor, size: 30),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _isMapPicked ? 'تم اعتماد المسار والتسعيرة ($_distanceKm كم)' : 'تحديد نقطة الانطلاق والوصول على الخريطة',
+                              style: TextStyle(color: _isMapPicked ? Colors.green.shade900 : Colors.black87, fontWeight: FontWeight.bold, fontSize: 13),
+                            ),
+                            if (_isMapPicked) ...[
+                              const SizedBox(height: 4),
+                              Text('من: $_pickupAddress', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black54, fontSize: 11)),
+                              Text('إلى: $_dropoffAddress', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black54, fontSize: 11)),
+                              const SizedBox(height: 4),
+                              Text(
+                                'التسعيرة المعتمدة: ${_approvedPrice.toStringAsFixed(0)} ج.م',
+                                style: const TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 15),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.arrow_forward_ios, color: Colors.black45, size: 16),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _detailsCtrl,
+                maxLines: 3,
+                style: const TextStyle(color: Colors.black87),
+                decoration: _dec(_isRide ? 'ملاحظات إضافية للكابتن...' : 'اكتب تفاصيل الطلب أو الأصناف المطلوبة...', Icons.edit_note),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(foregroundColor: _brandColor, side: const BorderSide(color: _brandColor), padding: const EdgeInsets.symmetric(vertical: 12)),
+                      onPressed: () => _pickImage(ImageSource.camera),
+                      icon: const Icon(Icons.camera_alt),
+                      label: const Text('تصوير بالكاميرا'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(foregroundColor: Colors.black87, side: BorderSide(color: Colors.grey.shade400), padding: const EdgeInsets.symmetric(vertical: 12)),
+                      onPressed: () => _pickImage(ImageSource.gallery),
+                      icon: const Icon(Icons.photo_library),
+                      label: const Text('من المعرض'),
+                    ),
+                  ),
+                ],
+              ),
+              if (_attachedImage != null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text('✓ تم إرفاق صورة بنجاح', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 12)),
+                ),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 54,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _brandColor,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: _goToCartScreen,
+                  icon: const Icon(Icons.shopping_cart_checkout, color: Colors.white),
+                  label: Text(
+                    _isMapPicked
+                        ? 'مراجعة السلة وإتمام الطلب (${_approvedPrice.toStringAsFixed(0)} ج.م)'
+                        : 'مراجعة السلة وإتمام الطلب',
+                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _dec(String label, IconData icon) => InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(fontSize: 12, color: Colors.black54),
+        prefixIcon: Icon(icon, color: _brandColor, size: 19),
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
+      );
+}
