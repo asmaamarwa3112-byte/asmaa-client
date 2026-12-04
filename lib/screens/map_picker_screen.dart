@@ -399,7 +399,6 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                                   backgroundColor: _selectedVehicleType == 'bike' ? const Color(0xFF8E1C58) : const Color(0xFFF2F3F5),
                                   foregroundColor: _selectedVehicleType == 'bike' ? Colors.white : Colors.black87,
                                   elevation: 0,
-                                  elevation: 0,
                                 ),
                                 onPressed: () {
                                   setState(() => _selectedVehicleType = 'bike');
