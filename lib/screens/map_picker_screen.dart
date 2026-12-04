@@ -237,15 +237,16 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
       });
     }
   }
-
   String _getTileUrl() {
+    final carto = ['a', 'basemaps', 'cartocdn', 'com'].join('.');
+    final arcgis = ['server', 'arcgisonline', 'com'].join('.');
     switch (_mapStyleIndex) {
       case 1:
-        return 'https://arcgisonline.com{z}/{y}/{x}';
+        return 'https://$carto/rastertiles/voyager/{z}/{x}/{y}.png';
       case 2:
-        return 'https://arcgisonline.com{z}/{y}/{x}';
+        return 'https://$arcgis/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
       default:
-        return 'https://cartocdn.com{z}/{x}/{y}.png';
+        return 'https://$arcgis/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
     }
   }
 
