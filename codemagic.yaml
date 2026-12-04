@@ -16,11 +16,11 @@ workflows:
           import glob
           for p in glob.glob("android/**/build.gradle*", recursive=True):
               txt = open(p).read()
-              txt = txt.replace("flutter.compileSdkVersion", "35").replace("flutter.targetSdkVersion", "35")
+              txt = txt.replace("flutter.compileSdkVersion", "36").replace("flutter.targetSdkVersion", "36")
               open(p, "w").write(txt)
           if glob.glob("android/build.gradle.kts"):
               with open("android/build.gradle.kts", "a") as f:
-                  f.write("\nsubprojects {\n    plugins.withId(\"com.android.library\") {\n        extensions.configure<com.android.build.gradle.LibraryExtension> {\n            compileSdk = 35\n        }\n    }\n}\n")
+                  f.write("\nsubprojects {\n    plugins.withId(\"com.android.library\") {\n        extensions.configure<com.android.build.gradle.LibraryExtension> {\n            compileSdk = 36\n        }\n    }\n}\n")
           '
           flutter pub get
       - name: Build APK
@@ -28,3 +28,4 @@ workflows:
           flutter build apk --release
     artifacts:
       - build/app/outputs/flutter-apk/app-release.apk
+      
