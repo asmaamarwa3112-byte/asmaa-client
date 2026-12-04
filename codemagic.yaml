@@ -18,8 +18,9 @@ workflows:
               txt = open(p).read()
               txt = txt.replace("flutter.compileSdkVersion", "35").replace("flutter.targetSdkVersion", "35")
               open(p, "w").write(txt)
-          with open("android/build.gradle" if glob.glob("android/build.gradle") else "android/build.gradle.kts", "a") as f:
-              f.write("\nsubprojects { afterEvaluate { if (project.hasProperty(\"android\")) { project.android { compileSdkVersion 35 } } } }\n")
+          if glob.glob("android/build.gradle.kts"):
+              with open("android/build.gradle.kts", "a") as f:
+                  f.write("\nsubprojects {\n    afterEvaluate {\n        extensions.findByType<com.android.build.gradle.BaseExtension>()?.compileSdkVersion(35)\n    }\n}\n")
           '
           flutter pub get
       - name: Build APK
