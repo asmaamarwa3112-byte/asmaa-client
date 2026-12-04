@@ -33,16 +33,23 @@ class _ClientSplashScreenState extends State<ClientSplashScreen> {
   @override
   Widget build(BuildContext context) {
     return const Scaffold(
-      backgroundColor: Color(0xFF121212),
+      backgroundColor: Colors.white,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.local_shipping_rounded, size: 90, color: Colors.amber),
+            Icon(Icons.local_shipping_rounded, size: 80, color: Color(0xFF8E1C58)),
             SizedBox(height: 16),
-            Text('أسماء المصطفى', style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold)),
+            Text(
+              'أسماء المصطفى',
+              style: TextStyle(
+                color: Color(0xFF8E1C58),
+                fontSize: 26,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             SizedBox(height: 24),
-            CircularProgressIndicator(color: Colors.amber),
+            CircularProgressIndicator(color: Color(0xFF8E1C58)),
           ],
         ),
       ),
