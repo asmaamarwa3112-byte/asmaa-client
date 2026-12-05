@@ -324,9 +324,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       _showMsg('يرجى تحديد المسار واعتماد التسعيرة على الخريطة أولاً', Colors.red);
       return;
     }
-    if (!_isRide && _distanceKm > 10.0) {
-      _showMsg('عذراً، المسافة الإجمالية لطلبات داخل الزون لا تتعدى 10 كم', Colors.red);
-      return;
+    if (!_isRide && _selectedCategory != 'اشحن أي حاجة' && _distanceKm > 10.0) {
+
     }
     if (!_isRide && _detailsCtrl.text.trim().isEmpty) {
       _showMsg('يرجى كتابة الأصناف أو تفاصيل الطلب أولاً', Colors.red);
