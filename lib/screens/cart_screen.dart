@@ -136,12 +136,13 @@ class _CartScreenState extends State<CartScreen> {
       if (lat == null || lng == null) continue;
       final capLoc = LatLng(lat.toDouble(), lng.toDouble());
 
-      if (widget.isRide) {
+            if (widget.isRide || widget.category == 'اشحن أي حاجة') {
         final vType = (d['vehicleType'] ?? 'bike').toString();
-        if (vType != widget.vehicleType) continue;
+        if (widget.isRide && vType != widget.vehicleType) continue;
         final distToClient = ClientHelpers.calculateApproxRoadDistanceKm(capLoc, widget.pickupLoc);
         if (distToClient <= 5.0) return doc.id;
       } else {
+
         final capZone = (d['zone'] ?? '').toString();
         if (widget.detectedZone.isNotEmpty && capZone != widget.detectedZone) continue;
         final totalDist = ClientHelpers.calculateApproxRoadDistanceKm(capLoc, widget.pickupLoc) + widget.distanceKm;
@@ -214,7 +215,7 @@ class _CartScreenState extends State<CartScreen> {
         'category': widget.category,
         'storeId': widget.storeId,
         'storeName': widget.storeName,
-        'orderType': widget.isRide ? 'ride' : 'normal',
+        'orderType': widget.isRide ? 'ride' : (widget.category == 'اشحن أي حاجة' ? 'shipping' : 'normal'),
         'vehicleType': widget.isRide ? widget.vehicleType : 'bike',
         'zone': widget.detectedZone,
         'details': widget.details,
@@ -249,7 +250,7 @@ class _CartScreenState extends State<CartScreen> {
         'originalPrice': widget.approvedPrice,
         'promoCode': _appliedPromoCode,
         'captainNet': captainNet,
-        'orderType': widget.isRide ? 'ride' : 'normal',
+        'orderType': widget.isRide ? 'ride' : (widget.category == 'اشحن أي حاجة' ? 'shipping' : 'normal'),
         'vehicleType': widget.isRide ? widget.vehicleType : 'bike',
         'zone': widget.detectedZone,
         'createdAt': FieldValue.serverTimestamp(),
