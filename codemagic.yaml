@@ -7,10 +7,12 @@ workflows:
         script: |
           cp pubspec.yaml pubspec_bkp.yaml
           cp -r lib lib_bkp
+          [ -d assets ] && cp -r assets assets_bkp || true
           rm -rf android
           flutter create --platforms=android --org com.asmaa .
           mv pubspec_bkp.yaml pubspec.yaml
           rm -rf lib && mv lib_bkp lib
+          [ -d assets_bkp ] && rm -rf assets && mv assets_bkp assets || true
           cp google-services.json android/app/google-services.json || true
           flutter pub get
           python3 -c '
@@ -27,6 +29,8 @@ workflows:
           for p in glob.glob("android/**/build.gradle*", recursive=True):
               txt = open(p).read()
               txt = txt.replace("flutter.compileSdkVersion", "36").replace("flutter.targetSdkVersion", "36").replace("com.asmaa.asmaa_client", pkg)
+              if "defaultConfig {" in txt:
+                  txt = txt.replace("defaultConfig {", "defaultConfig {\n        multiDexEnabled = true")
               open(p, "w").write(txt)
           if os.path.exists("android/settings.gradle.kts"):
               s = open("android/settings.gradle.kts").read()
@@ -62,6 +66,6 @@ workflows:
           '
       - name: Build APK
         script: |
-          flutter build apk --release
+          flutter build apk --release --no-shrink
     artifacts:
       - build/app/outputs/flutter-apk/app-release.apk
