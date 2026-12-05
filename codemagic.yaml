@@ -13,14 +13,17 @@ workflows:
           rm -rf lib && mv lib_bkp lib
           cp google-services.json android/app/google-services.json || true
           python3 -c '
-          import glob
+          import glob, os
           for p in glob.glob("android/**/build.gradle*", recursive=True):
               txt = open(p).read()
               txt = txt.replace("flutter.compileSdkVersion", "36").replace("flutter.targetSdkVersion", "36")
               open(p, "w").write(txt)
-          if glob.glob("android/build.gradle.kts"):
+          if os.path.exists("android/build.gradle.kts"):
               with open("android/build.gradle.kts", "a") as f:
-                  f.write("\nsubprojects {\n    plugins.withId(\"com.android.library\") {\n        extensions.configure<com.android.build.gradle.LibraryExtension> {\n            compileSdk = 36\n        }\n    }\n}\n")
+                  f.write("\nsubprojects {\n    afterEvaluate {\n        extensions.findByType<com.android.build.gradle.BaseExtension>()?.compileSdkVersion(36)\n    }\n}\n")
+          elif os.path.exists("android/build.gradle"):
+              with open("android/build.gradle", "a") as f:
+                  f.write("\nsubprojects {\n    afterEvaluate {\n        if (project.hasProperty(\"android\")) {\n            android.compileSdkVersion 36\n        }\n    }\n}\n")
           '
           flutter pub get
       - name: Build APK
@@ -28,4 +31,3 @@ workflows:
           flutter build apk --release
     artifacts:
       - build/app/outputs/flutter-apk/app-release.apk
-      
