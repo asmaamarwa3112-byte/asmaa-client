@@ -273,7 +273,44 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
         };
         await db.collection('clients').doc(cred.user!.uid).set(data);
         await db.collection('users').doc(cred.user!.uid).set(data, SetOptions(merge: true));
-          Future<bool> _verifyViaWhatsAppOrSms(String uid, String rawPhone) async {
+             final verifiedOk = await _verifyViaWhatsAppOrSms(cred.user!.uid, phone);
+        if (!verifiedOk) {
+          await auth.signOut();
+          if (mounted) setState(() => _isLoading = false);
+          return;
+        }
+      }
+
+      if (_isLoginMode && auth.currentUser != null) {
+        final uDoc = await db.collection('clients').doc(auth.currentUser!.uid).get();
+        if (uDoc.exists && uDoc.data()?['phoneVerified'] == false) {
+          final savedPhone = (uDoc.data()?['phone'] ?? '').toString();
+          final verifiedOk = await _verifyViaWhatsAppOrSms(auth.currentUser!.uid, savedPhone);
+          if (!verifiedOk) {
+            await auth.signOut();
+            if (mounted) setState(() => _isLoading = false);
+            return;
+          }
+        }
+      }
+
+      await ClientHelpers.playNotificationSound();
+      if (mounted) {
+        Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const ClientMainLayout()), (_) => false);
+      }
+    } on FirebaseAuthException catch (e) {
+      String msg = 'بيانات الدخول غير صحيحة';
+      if (e.code == 'email-already-in-use') msg = 'هذا الحساب مسجل بالفعل، اضغط تسجيل الدخول';
+      if (e.code == 'weak-password') msg = 'كلمة المرور ضعيفة (6 أحرف على الأقل)';
+      _showSnack(msg, isError: true);
+    } catch (_) {
+      _showSnack('تعذر الاتصال، حاول مرة أخرى', isError: true);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<bool> _verifyViaWhatsAppOrSms(String uid, String rawPhone) async {
     final cleanPhone = rawPhone.trim().replaceAll(RegExp(r'[^0-9]'), '');
     final otpCode = (100000 + Random().nextInt(900000)).toString();
     await FirebaseFirestore.instance.collection('clients').doc(uid).set({
@@ -350,241 +387,63 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
     return isVerified;
   }
 
-      await ClientHelpers.playNotificationSound();
-      if (mounted) {
-        Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const ClientMainLayout()), (_) => false);
-      }
-    } on FirebaseAuthException catch (e) {
-      String msg = 'بيانات الدخول غير صحيحة';
-      if (e.code == 'email-already-in-use') msg = 'هذا الحساب مسجل بالفعل، اضغط تسجيل الدخول';
-      if (e.code == 'weak-password') msg = 'كلمة المرور ضعيفة (6 أحرف على الأقل)';
-      _showSnack(msg, isError: true);
-    } catch (_) {
-      _showSnack('تعذر الاتصال، حاول مرة أخرى', isError: true);
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-  void _showSmsCodeDialog(String verificationId) {
- final codeCtrl = TextEditingController();
-    bool verifying = false;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            backgroundColor: const Color(0xFF1E1E1E),
-            title: const Text('تأكيد رمز SMS', style: TextStyle(color: Colors.amber)),
-            content: TextField(
-              controller: codeCtrl,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              style: const TextStyle(color: Colors.white, letterSpacing: 4, fontSize: 18),
-              textAlign: TextAlign.center,
-              decoration: const InputDecoration(hintText: 'أدخل رمز التحقق (6 أرقام)', hintStyle: TextStyle(color: Colors.grey, fontSize: 13)),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء', style: TextStyle(color: Colors.grey))),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
-                onPressed: verifying ? null : () async {
-                  final code = codeCtrl.text.trim();
-                  if (code.length < 6) return;
-                  setDlgState(() => verifying = true);
-                  try {
-                    final cred = PhoneAuthProvider.credential(verificationId: verificationId, smsCode: code);
-                    await FirebaseAuth.instance.signInWithCredential(cred);
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    if (mounted) Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const ClientMainLayout()), (_) => false);
-                  } catch (_) {
-                    setDlgState(() => verifying = false);
-                    _showSnack('رمز التحقق غير صحيح.', isError: true);
-                  }
-                },
-                child: Text(verifying ? 'جاري التحقق...' : 'تأكيد', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showForgotPasswordDialog() {
-    final resetCtrl = TextEditingController(text: _loginIdController.text.trim());
-    bool sending = false;
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            backgroundColor: const Color(0xFF1E1E1E),
-            title: const Text('استعادة كلمة السر', style: TextStyle(color: Colors.amber)),
-            content: TextField(
-              controller: resetCtrl,
-              style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(hintText: 'رقم الهاتف (01xxxxxxxxx) أو Gmail', hintStyle: TextStyle(color: Colors.grey, fontSize: 13)),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء', style: TextStyle(color: Colors.grey))),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
-                onPressed: sending ? null : () async {
-                  final input = resetCtrl.text.trim();
-                  if (input.isEmpty) return;
-                  setDlgState(() => sending = true);
-                  if (!input.contains('@')) {
-                    await FirebaseAuth.instance.verifyPhoneNumber(
-                      phoneNumber: _formatEgyptPhone(input),
-                      verificationCompleted: (cred) async {
-                        await FirebaseAuth.instance.signInWithCredential(cred);
-                        if (mounted) Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const ClientMainLayout()), (_) => false);
-                      },
-                      verificationFailed: (_) {
-                        setDlgState(() => sending = false);
-                        _showSnack('تعذر إرسال الرسالة، تأكد من رقم الهاتف.', isError: true);
-                      },
-                      codeSent: (verId, _) {
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        _showSmsCodeDialog(verId);
-                      },
-                      codeAutoRetrievalTimeout: (_) {},
-                    );
-                  } else {
-                    try {
-                      await FirebaseAuth.instance.sendPasswordResetEmail(email: input);
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      _showSnack('تم إرسال رسالة الاستعادة إلى ($input)');
-                    } catch (_) {
-                      setDlgState(() => sending = false);
-                      _showSnack('تأكد من البريد الإلكتروني وحاول مرة أخرى.', isError: true);
-                    }
-                  }
-                },
-                child: Text(sending ? 'جاري الإرسال...' : 'إرسال', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  InputDecoration _dec(String label, IconData icon) => InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(color: Colors.black54, fontSize: 13),
+        prefixIcon: Icon(icon, color: const Color(0xFF8E1C58)),
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
+      );
 
   @override
   Widget build(BuildContext context) {
-    const brandColor = Color(0xFF8E1C58);
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF6F7F9),
+        backgroundColor: const Color(0xFFF6F7FB),
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, 4))],
-                ),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: const BoxDecoration(color: Color(0xFFFCE4EC), shape: BoxShape.circle),
-                        child: const Icon(Icons.delivery_dining, size: 54, color: brandColor),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'أسماء المصطفى للتوصيل',
-                        style: TextStyle(color: brandColor, fontSize: 21, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 20),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: brandColor),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          onPressed: _isLoading ? null : _signInWithGoogle,
-                          icon: const Icon(Icons.g_mobiledata, color: brandColor, size: 30),
-                          label: const Text('الدخول السريع عبر Google', style: TextStyle(color: brandColor, fontWeight: FontWeight.bold)),
-                        ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 14),
-                        child: Text('أو باستخدام الهاتف / البريد', style: TextStyle(color: Colors.black54, fontSize: 13)),
-                      ),
-                      if (!_isLoginMode) ...[
-                        TextFormField(controller: _nameController, style: const TextStyle(color: Colors.black87), decoration: _dec('الاسم بالكامل', Icons.person)),
-                        const SizedBox(height: 12),
-                        TextFormField(controller: _phoneController, keyboardType: TextInputType.phone, style: const TextStyle(color: Colors.black87), decoration: _dec('رقم الهاتف (01xxxxxxxxx)', Icons.phone)),
-                        const SizedBox(height: 12),
-                        TextFormField(controller: _emailController, keyboardType: TextInputType.emailAddress, style: const TextStyle(color: Colors.black87), decoration: _dec('البريد الإلكتروني (اختياري)', Icons.email)),
-                        const SizedBox(height: 12),
-                      ] else ...[
-                        TextFormField(controller: _loginIdController, style: const TextStyle(color: Colors.black87), decoration: _dec('رقم الهاتف أو البريد الإلكتروني', Icons.person)),
-                        const SizedBox(height: 12),
-                      ],
-                      TextFormField(
-                        controller: _passwordController,
-                        obscureText: _obscurePassword,
-                        style: const TextStyle(color: Colors.black87),
-                        decoration: _dec('كلمة السر', Icons.lock).copyWith(
-                          suffixIcon: IconButton(
-                            icon: Icon(_obscurePassword ? Icons.visibility : Icons.visibility_off, color: Colors.black54),
-                            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                          ),
-                        ),
-                        validator: (v) => (v == null || v.length < 6) ? '6 أحرف على الأقل' : null,
-                      ),
-                      if (_isLoginMode)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton(
-                            onPressed: _showForgotPasswordDialog,
-                            child: const Text('نسيت كلمة السر؟', style: TextStyle(color: brandColor)),
-                          ),
-                        ),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  children: [
+                    ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.asset('assets/logo.png', height: 88, errorBuilder: (_, __, ___) => const Icon(Icons.delivery_dining, size: 70, color: Color(0xFF8E1C58)))),
+                    const SizedBox(height: 10),
+                    const Text('أسماء المصطفى', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF8E1C58))),
+                    const Text('لخدمات الدليفري والتوصيل السريع', style: TextStyle(color: Colors.black54, fontSize: 13)),
+                    const SizedBox(height: 20),
+                    if (_isLoginMode) ...[
+                      TextFormField(controller: _loginIdController, style: const TextStyle(color: Colors.black87), decoration: _dec('رقم الموبايل أو البريد الإلكتروني', Icons.person), validator: (v) => (v == null || v.trim().isEmpty) ? 'مطلوب' : null),
+                    ] else ...[
+                      TextFormField(controller: _nameController, style: const TextStyle(color: Colors.black87), decoration: _dec('الاسم بالكامل', Icons.person), validator: (v) => (v == null || v.trim().isEmpty) ? 'مطلوب' : null),
                       const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: brandColor,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          onPressed: _isLoading ? null : _submitAuth,
-                          child: _isLoading
-                              ? const CircularProgressIndicator(color: Colors.white)
-                              : Text(
-                                  _isLoginMode ? 'دخول' : 'إنشاء حساب',
-                                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                                ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextButton(
-                        onPressed: () {
-                          ClientHelpers.playSound();
-                          setState(() => _isLoginMode = !_isLoginMode);
-                        },
-                        child: Text(
-                          _isLoginMode ? 'ليس لديك حساب؟ إنشاء حساب جديد' : 'لديك حساب بالفعل؟ تسجيل الدخول',
-                          style: const TextStyle(color: brandColor, fontWeight: FontWeight.bold),
-                        ),
-                      ),
+                      TextFormField(controller: _phoneController, keyboardType: TextInputType.phone, style: const TextStyle(color: Colors.black87), decoration: _dec('رقم الموبايل (11 رقم)', Icons.phone_android), validator: (v) => (v == null || v.trim().length < 11) ? 'أدخل 11 رقم' : null),
+                      const SizedBox(height: 10),
+                      TextFormField(controller: _emailController, keyboardType: TextInputType.emailAddress, style: const TextStyle(color: Colors.black87), decoration: _dec('البريد الإلكتروني (اختياري)', Icons.email)),
                     ],
-                  ),
+                    const SizedBox(height: 10),
+                    TextFormField(controller: _passwordController, obscureText: true, style: const TextStyle(color: Colors.black87), decoration: _dec('كلمة المرور', Icons.lock), validator: (v) => (v == null || v.length < 6) ? '6 أحرف على الأقل' : null),
+                    const SizedBox(height: 18),
+                    _isLoading
+                        ? const CircularProgressIndicator(color: Color(0xFF8E1C58))
+                        : SizedBox(
+                            width: double.infinity,
+                            height: 50,
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF8E1C58), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                              onPressed: _submitAuth,
+                              child: Text(_isLoginMode ? 'تسجيل الدخول' : 'إنشاء حساب وتأكيد الرقم', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                            ),
+                          ),
+                    TextButton(
+                      onPressed: () => setState(() => _isLoginMode = !_isLoginMode),
+                      child: Text(_isLoginMode ? 'ليس لديك حساب؟ إنشاء حساب جديد' : 'لديك حساب بالفعل؟ تسجيل الدخول', style: const TextStyle(color: Color(0xFF8E1C58), fontWeight: FontWeight.bold)),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -593,20 +452,5 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
       ),
     );
   }
-
-  InputDecoration _dec(String label, IconData icon) {
-    const brandColor = Color(0xFF8E1C58);
-    return InputDecoration(
-      labelText: label,
-      labelStyle: const TextStyle(color: Colors.black54, fontSize: 13),
-      prefixIcon: Icon(icon, color: brandColor),
-      filled: true,
-      fillColor: const Color(0xFFF6F7F9),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: brandColor, width: 1.5),
-      ),
-    );
-  }
 }
+     
