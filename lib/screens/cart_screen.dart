@@ -105,6 +105,36 @@ class _CartScreenState extends State<CartScreen> {
         return;
       }
 
+            final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+      final cleanPhone = widget.clientPhone.trim().replaceAll(RegExp(r'[^0-9]'), '');
+      final usedByUid = uid.isNotEmpty
+          ? await FirebaseFirestore.instance
+              .collection('promo_usages')
+              .where('code', isEqualTo: code)
+              .where('uid', isEqualTo: uid)
+              .limit(1)
+              .get()
+          : null;
+      final usedByPhone = cleanPhone.isNotEmpty
+          ? await FirebaseFirestore.instance
+              .collection('promo_usages')
+              .where('code', isEqualTo: code)
+              .where('phone', isEqualTo: cleanPhone)
+              .limit(1)
+              .get()
+          : null;
+
+      if ((usedByUid != null && usedByUid.docs.isNotEmpty) ||
+          (usedByPhone != null && usedByPhone.docs.isNotEmpty)) {
+        setState(() {
+          _appliedPromoCode = '';
+          _discountPercent = 0.0;
+          _discountFixed = 0.0;
+        });
+        _showMsg('عذراً، تم استخدام هذا العرض/الكود مسبقاً لهذا الرقم أو الحساب', Colors.red);
+        return;
+      }
+
       final data = snap.docs.first.data();
       setState(() {
         _appliedPromoCode = code;
@@ -113,7 +143,6 @@ class _CartScreenState extends State<CartScreen> {
       });
       await ClientHelpers.playSound();
       _showMsg('تم تطبيق كود الخصم ($code) بنجاح', Colors.green);
-    } catch (e) {
       _showMsg('تعذر التحقق من الكود: $e', Colors.red);
     } finally {
       if (mounted) setState(() => _checkingPromo = false);
@@ -255,6 +284,15 @@ class _CartScreenState extends State<CartScreen> {
         'zone': widget.detectedZone,
         'createdAt': FieldValue.serverTimestamp(),
       });
+      if (_appliedPromoCode.isNotEmpty) {
+        await FirebaseFirestore.instance.collection('promo_usages').add({
+          'code': _appliedPromoCode,
+          'uid': uid,
+          'phone': widget.clientPhone.trim().replaceAll(RegExp(r'[^0-9]'), ''),
+          'orderId': orderRef.id,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
 
       await ClientHelpers.playNotificationSound(forceTest: true);
       if (mounted) {
