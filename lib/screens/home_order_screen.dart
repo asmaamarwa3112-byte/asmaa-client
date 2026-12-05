@@ -45,6 +45,16 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   File? _attachedImage;
 
   static const Color _brandColor = Color(0xFF8E1C58);
+  InputDecoration _dec(String label, IconData icon) => InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(fontSize: 12, color: Colors.black54),
+        prefixIcon: Icon(icon, color: _brandColor, size: 19),
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
+      );
 
   final List<Map<String, dynamic>> _categories = [
     {'title': 'مطاعم', 'sub': 'اطلب طعامك', 'badge': 'متاح', 'icon': Icons.restaurant},
@@ -837,16 +847,5 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       ),
     );
   }
-
-  InputDecoration _dec(String label, IconData icon) => InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(fontSize: 12, color: Colors.black54),
-        prefixIcon: Icon(icon, color: _brandColor, size: 19),
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
-      );
 }
 
