@@ -836,8 +836,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         ),
       ),
     );
-  }
-
+  
   InputDecoration _dec(String label, IconData icon) => InputDecoration(
         labelText: label,
         labelStyle: const TextStyle(fontSize: 12, color: Colors.black54),
