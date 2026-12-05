@@ -211,13 +211,13 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     setState(() => _isCalculating = true);
 
     final result = await ClientHelpers.calculateFullTripRoute(
-      captainLocation: _isRide ? null : _captainLatLng,
+      captainLocation: null,
       firstDestination: _firstDestination!,
       lastDestination: _lastDestination!,
     );
 
     final double firstToLast = (result['firstToLastKm'] ?? 0.0).toDouble();
-    final double totalKm = _isRide ? firstToLast : (result['totalKm'] ?? 0.0).toDouble();
+    final double totalKm = firstToLast;
     final double mins = (result['durationMinutes'] ?? 0.0).toDouble();
     final List<LatLng> points = List<LatLng>.from(result['routePoints'] ?? []);
     final double price = ClientHelpers.calculateDeliveryFee(
@@ -312,20 +312,6 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                   ),
                 MarkerLayer(
                   markers: [
-                    if (_captainLatLng != null)
-                      Marker(
-                        point: _captainLatLng!,
-                        width: 44,
-                        height: 44,
-                        child: Container(
-                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                          child: Icon(
-                            _selectedVehicleType == 'car' ? Icons.directions_car : Icons.motorcycle,
-                            color: const Color(0xFF8E1C58),
-                            size: 28,
-                          ),
-                        ),
-                      ),
                     if (_firstDestination != null)
                       Marker(
                         point: _firstDestination!,
