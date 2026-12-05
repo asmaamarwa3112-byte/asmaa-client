@@ -8,17 +8,33 @@ workflows:
           cp pubspec.yaml pubspec_bkp.yaml
           cp -r lib lib_bkp
           rm -rf android
-          flutter create --platforms=android .
+          flutter create --platforms=android --org com.asmaa.client .
           mv pubspec_bkp.yaml pubspec.yaml
           rm -rf lib && mv lib_bkp lib
           cp google-services.json android/app/google-services.json || true
           flutter pub get
           python3 -c '
-          import glob, os
+          import glob, os, shutil
           for p in glob.glob("android/**/build.gradle*", recursive=True):
               txt = open(p).read()
               txt = txt.replace("flutter.compileSdkVersion", "36").replace("flutter.targetSdkVersion", "36")
               open(p, "w").write(txt)
+          if os.path.exists("android/settings.gradle.kts"):
+              s = open("android/settings.gradle.kts").read()
+              s = s.replace("plugins {", "plugins {\n    id(\"com.google.gms.google-services\") version \"4.4.2\" apply false")
+              open("android/settings.gradle.kts", "w").write(s)
+          if os.path.exists("android/app/build.gradle.kts"):
+              b = open("android/app/build.gradle.kts").read()
+              b = b.replace("plugins {", "plugins {\n    id(\"com.google.gms.google-services\")")
+              open("android/app/build.gradle.kts", "w").write(b)
+          m_path = "android/app/src/main/AndroidManifest.xml"
+          if os.path.exists(m_path):
+              m = open(m_path).read()
+              m = m.replace("android:label=\"asmaa_client\"", "android:label=\"أسماء المصطفى\"")
+              open(m_path, "w").write(m)
+          if os.path.exists("assets/logo.png"):
+              for icon in glob.glob("android/app/src/main/res/mipmap-*/ic_launcher.png"):
+                  shutil.copy("assets/logo.png", icon)
           pub_cache = os.path.expanduser("~/.pub-cache/hosted/pub.dev")
           for p in glob.glob(pub_cache + "/**/android/build.gradle*", recursive=True):
               txt = open(p).read()
