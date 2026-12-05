@@ -302,8 +302,10 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
     } catch (_) {
       _showSnack('تعذر الاتصال، حاول مرة أخرى', isError: true);
     } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
   void _showSmsCodeDialog(String verificationId) {
-    final codeCtrl = TextEditingController();
     bool verifying = false;
     showDialog(
       context: context,
