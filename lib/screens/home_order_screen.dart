@@ -221,7 +221,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     backgroundColor: _brandColor,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
+                                     ),
+                                child: const Text('حفظ العنوان', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),  
                   onPressed: () async {
                     if (streetCtrl.text.trim().isEmpty || buildingCtrl.text.trim().isEmpty) {
                       ScaffoldMessenger.of(ctx).showSnackBar(
@@ -259,7 +260,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     }
                     if (ctx.mounted) Navigator.pop(ctx);
                   },
-                  child: const Text('حفظ العنوان', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
                 ),
               ],
             ),
@@ -267,6 +267,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         ),
       ),
     );
+  }
   }
 
   Future<void> _openMap() async {
