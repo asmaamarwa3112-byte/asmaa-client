@@ -271,7 +271,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
         };
         await db.collection('clients').doc(cred.user!.uid).set(data);
         await db.collection('users').doc(cred.user!.uid).set(data, SetOptions(merge: true));
-
+        bool isPhoneConfirmed = false;
         await auth.verifyPhoneNumber(
           phoneNumber: _formatEgyptPhone(phone),
           verificationCompleted: (pCred) async {
@@ -280,16 +280,38 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
             } catch (_) {}
             await db.collection('clients').doc(cred.user!.uid).set({'phoneVerified': true}, SetOptions(merge: true));
             await db.collection('users').doc(cred.user!.uid).set({'phoneVerified': true}, SetOptions(merge: true));
+            isPhoneConfirmed = true;
           },
           verificationFailed: (e) {
-            _showSnack('تم إنشاء الحساب ولكن تعذر إرسال SMS: ${e.message ?? ""}', isError: true);
+            _showSnack('تعذر إرسال كود SMS: ${e.message ?? "يرجى تفعيل SMS أو إضافة الرقم للاختبار"}', isError: true);
           },
           codeSent: (verId, _) async {
             await _verifyLinkSmsCode(verId, cred.user!.uid, phone);
+            final docCheck = await db.collection('clients').doc(cred.user!.uid).get();
+            isPhoneConfirmed = docCheck.data()?['phoneVerified'] == true;
           },
           codeAutoRetrievalTimeout: (_) {},
         );
+
+        await Future.delayed(const Duration(seconds: 2));
+        final checkDoc = await db.collection('clients').doc(cred.user!.uid).get();
+        if (checkDoc.data()?['phoneVerified'] != true && !isPhoneConfirmed) {
+          await auth.signOut();
+          if (mounted) setState(() => _isLoading = false);
+          return;
+        }
       }
+
+      if (_isLoginMode && auth.currentUser != null) {
+        final uDoc = await db.collection('clients').doc(auth.currentUser!.uid).get();
+        if (uDoc.exists && uDoc.data()?['phoneVerified'] == false) {
+          await auth.signOut();
+          _showSnack('يرجى تأكيد رقم الهاتف بكود التفعيل SMS أولاً', isError: true);
+          if (mounted) setState(() => _isLoading = false);
+          return;
+        }
+      }
+
       await ClientHelpers.playNotificationSound();
       if (mounted) {
         Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const ClientMainLayout()), (_) => false);
