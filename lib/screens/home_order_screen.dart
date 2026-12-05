@@ -836,7 +836,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         ),
       ),
     );
-  
+  }
+
   InputDecoration _dec(String label, IconData icon) => InputDecoration(
         labelText: label,
         labelStyle: const TextStyle(fontSize: 12, color: Colors.black54),
@@ -848,3 +849,4 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
       );
 }
+
