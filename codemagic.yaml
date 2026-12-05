@@ -36,9 +36,10 @@ workflows:
               m = open(m_path).read()
               m = m.replace("android:label=\"asmaa_client\"", "android:label=\"أسماء المصطفى\"")
               open(m_path, "w").write(m)
-          if os.path.exists("assets/logo.png"):
+          logo_src = "assets/logo.png" if os.path.exists("assets/logo.png") else ("logo.png" if os.path.exists("logo.png") else None)
+          if logo_src:
               for icon in glob.glob("android/app/src/main/res/mipmap-*/ic_launcher.png"):
-                  shutil.copy("assets/logo.png", icon)
+                  shutil.copy(logo_src, icon)
           pub_cache = os.path.expanduser("~/.pub-cache/hosted/pub.dev")
           for p in glob.glob(pub_cache + "/**/android/build.gradle*", recursive=True):
               txt = open(p).read()
