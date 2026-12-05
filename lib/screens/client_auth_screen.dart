@@ -1,3 +1,5 @@
+import 'dart:math';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -271,46 +273,82 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
         };
         await db.collection('clients').doc(cred.user!.uid).set(data);
         await db.collection('users').doc(cred.user!.uid).set(data, SetOptions(merge: true));
-        bool isPhoneConfirmed = false;
-        await auth.verifyPhoneNumber(
-          phoneNumber: _formatEgyptPhone(phone),
-          verificationCompleted: (pCred) async {
-            try {
-              await cred.user?.linkWithCredential(pCred);
-            } catch (_) {}
-            await db.collection('clients').doc(cred.user!.uid).set({'phoneVerified': true}, SetOptions(merge: true));
-            await db.collection('users').doc(cred.user!.uid).set({'phoneVerified': true}, SetOptions(merge: true));
-            isPhoneConfirmed = true;
-          },
-          verificationFailed: (e) {
-            _showSnack('تعذر إرسال كود SMS: ${e.message ?? "يرجى تفعيل SMS أو إضافة الرقم للاختبار"}', isError: true);
-          },
-          codeSent: (verId, _) async {
-            await _verifyLinkSmsCode(verId, cred.user!.uid, phone);
-            final docCheck = await db.collection('clients').doc(cred.user!.uid).get();
-            isPhoneConfirmed = docCheck.data()?['phoneVerified'] == true;
-          },
-          codeAutoRetrievalTimeout: (_) {},
-        );
+          Future<bool> _verifyViaWhatsAppOrSms(String uid, String rawPhone) async {
+    final cleanPhone = rawPhone.trim().replaceAll(RegExp(r'[^0-9]'), '');
+    final otpCode = (100000 + Random().nextInt(900000)).toString();
+    await FirebaseFirestore.instance.collection('clients').doc(uid).set({
+      'pendingOtp': otpCode,
+    }, SetOptions(merge: true));
 
-        await Future.delayed(const Duration(seconds: 2));
-        final checkDoc = await db.collection('clients').doc(cred.user!.uid).get();
-        if (checkDoc.data()?['phoneVerified'] != true && !isPhoneConfirmed) {
-          await auth.signOut();
-          if (mounted) setState(() => _isLoading = false);
-          return;
-        }
-      }
+    final codeCtrl = TextEditingController();
+    bool isVerified = false;
 
-      if (_isLoginMode && auth.currentUser != null) {
-        final uDoc = await db.collection('clients').doc(auth.currentUser!.uid).get();
-        if (uDoc.exists && uDoc.data()?['phoneVerified'] == false) {
-          await auth.signOut();
-          _showSnack('يرجى تأكيد رقم الهاتف بكود التفعيل SMS أولاً', isError: true);
-          if (mounted) setState(() => _isLoading = false);
-          return;
-        }
-      }
+    if (!mounted) return false;
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Text('تأكيد رقم الهاتف عبر واتساب', style: TextStyle(color: Color(0xFF8E1C58), fontWeight: FontWeight.bold, fontSize: 16)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('اضغط على زر واتساب لاستلام كود التفعيل على رقم ($cleanPhone) ثم أدخل الكود بالأسفل:', style: const TextStyle(color: Colors.black87, fontSize: 13)),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF25D366), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
+                  icon: const Icon(Icons.chat),
+                  label: const Text('استلام كود التفعيل على واتساب', style: TextStyle(fontWeight: FontWeight.bold)),
+                  onPressed: () async {
+                    final intlPhone = cleanPhone.startsWith('0') ? '2$cleanPhone' : cleanPhone;
+                    final msg = Uri.encodeComponent('كود التفعيل الخاص بك في تطبيق أسماء المصطفى للتوصيل هو: $otpCode');
+                    final waUri = Uri.parse('https://wa.me');
+                    await launchUrl(waUri, mode: LaunchMode.externalApplication);
+                  },
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: codeCtrl,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.black, letterSpacing: 6, fontSize: 20, fontWeight: FontWeight.bold),
+                decoration: const InputDecoration(hintText: 'أدخل الكود (6 أرقام)', border: OutlineInputBorder()),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء', style: TextStyle(color: Colors.grey))),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF8E1C58), foregroundColor: Colors.white),
+              onPressed: () async {
+                if (codeCtrl.text.trim() == otpCode) {
+                  await FirebaseFirestore.instance.collection('clients').doc(uid).set({
+                    'phoneVerified': true,
+                    'pendingOtp': FieldValue.delete(),
+                  }, SetOptions(merge: true));
+                  await FirebaseFirestore.instance.collection('users').doc(uid).set({'phoneVerified': true}, SetOptions(merge: true));
+                  isVerified = true;
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _showSnack('تم تأكيد رقم الهاتف بنجاح ✔');
+                } else {
+                  _showSnack('كود التفعيل غير صحيح، تأكد من الكود في واتساب', isError: true);
+                }
+              },
+              child: const Text('تأكيد ودخول', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+    return isVerified;
+  }
 
       await ClientHelpers.playNotificationSound();
       if (mounted) {
