@@ -808,7 +808,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       const Icon(Icons.arrow_forward_ios, color: Colors.black45, size: 16),
                     ],
                   ),
-                ),
+               }, 
               ),
               const SizedBox(height: 12),
               TextField(
