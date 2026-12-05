@@ -443,3 +443,202 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                   ),
                                   trailing: const Icon(Icons.arrow_forward_ios, size: 15, color: _brandColor),
                                   onTap: () {
+                                    Navigator.pop(ctx);
+                                    setState(() {
+                                      _resetRouteState();
+                                      _selectedStoreId = doc.id;
+                                      _selectedStoreName = name;
+                                      if (lat != null && lng != null) {
+                                        _pickupLoc = LatLng(lat.toDouble(), lng.toDouble());
+                                        _pickupAddress = name;
+                                      }
+                                    });
+                                    _openMap();
+                                  },
+                                ),
+                              );
+                            }),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF6F7FB),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0.5,
+        title: const Text('أسماء المصطفى', style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 19)),
+        actions: [
+          IconButton(
+            icon: Icon(ClientHelpers.isSoundEnabled ? Icons.volume_up : Icons.volume_off, color: _brandColor),
+            onPressed: () async {
+              await ClientHelpers.toggleSound();
+              setState(() {});
+            },
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              StreamBuilder<QuerySnapshot>(
+                stream: FirebaseFirestore.instance.collection('offers').where('isActive', isEqualTo: true).snapshots(),
+                builder: (context, snap) {
+                  final offers = snap.data?.docs ?? [];
+                  if (offers.isEmpty) return const SizedBox.shrink();
+                  return SizedBox(
+                    height: 68,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: offers.length,
+                      itemBuilder: (ctx, i) {
+                        final o = offers[i].data() as Map<String, dynamic>;
+                        final title = (o['title'] ?? 'عرض خاص').toString();
+                        final desc = (o['description'] ?? o['code'] ?? '').toString();
+                        return Container(
+                          width: 250,
+                          margin: const EdgeInsets.only(left: 8, bottom: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(colors: [_brandColor, Color(0xFFC2185B)]),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.local_offer, color: Colors.white, size: 22),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                                    if (desc.isNotEmpty)
+                                      Text(desc, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 5, offset: Offset(0, 2))],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('بيانات العميل وعناوين التوصيل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: _brandColor)),
+                        TextButton.icon(
+                          onPressed: _showAddAddressDialog,
+                          icon: const Icon(Icons.add_location_alt, size: 18, color: _brandColor),
+                          label: const Text('إضافة عنوان جديد', style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 12)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(child: TextField(controller: _nameCtrl, style: const TextStyle(color: Colors.black87, fontSize: 13), decoration: _dec('اسم العميل', Icons.person))),
+                        const SizedBox(width: 8),
+                        Expanded(child: TextField(controller: _phoneCtrl, keyboardType: TextInputType.phone, style: const TextStyle(color: Colors.black87, fontSize: 13), decoration: _dec('رقم الموبايل', Icons.phone))),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (_savedAddresses.isEmpty)
+                      InkWell(
+                        onTap: _showAddAddressDialog,
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFCEEC),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: _brandColor),
+                          ),
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.add_circle_outline, color: _brandColor, size: 20),
+                              SizedBox(width: 8),
+                              Text('اضغط هنا لتسجيل عنوانك بالتفصيل', style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 13)),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                        decoration: BoxDecoration(color: const Color(0xFFFFF7F9), borderRadius: BorderRadius.circular(12)),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<int>(
+                            isExpanded: true,
+                            value: _selectedAddressIndex < _savedAddresses.length ? _selectedAddressIndex : 0,
+                            items: List.generate(_savedAddresses.length, (idx) {
+                              final a = _savedAddresses[idx];
+                              return DropdownMenuItem<int>(
+                                value: idx,
+                                child: Text(
+                                  '${a['title']}: ${a['fullAddress']}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Colors.black87, fontSize: 12, fontWeight: FontWeight.bold),
+                                ),
+                              );
+                            }),
+                            onChanged: (v) {
+                              if (v != null) setState(() => _selectedAddressIndex = v);
+                            },
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text('اختر القسم أو الخدمة', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black87)),
+              const SizedBox(height: 10),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: _categories.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  childAspectRatio: 2.15,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                ),
+                itemBuilder: (ctx, i) {
+                  final cat = _categories[i];
+                  final title = cat['title'].toString();
+                  final badge = cat['badge'].toString();
+                  final selected = _selectedCategory == title;
+                  return GestureDetector(
+                    onTap: () {
+                      ClientHelpers.playSound();
+                      setState(() {
+                        _selectedCategory = title;
