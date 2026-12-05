@@ -102,35 +102,119 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
-  Future<void> _askPhoneAfterGoogle(String uid) async {
+    Future<void> _askPhoneAfterGoogle(String uid) async {
     final phoneCtrl = TextEditingController();
+    bool sending = false;
     await showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          backgroundColor: const Color(0xFF1E1E1E),
-          title: const Text('أكمل رقم هاتفك للتوصيل', style: TextStyle(color: Colors.amber, fontSize: 16)),
-          content: TextField(
-            controller: phoneCtrl,
-            keyboardType: TextInputType.phone,
-            style: const TextStyle(color: Colors.white),
-            decoration: const InputDecoration(hintText: '01xxxxxxxxx', hintStyle: TextStyle(color: Colors.grey)),
-          ),
-          actions: [
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
-              onPressed: () async {
-                final clean = phoneCtrl.text.trim().replaceAll(RegExp(r'[^0-9]'), '');
-                if (clean.length < 10) return;
-                await FirebaseFirestore.instance.collection('clients').doc(uid).set({'phone': clean}, SetOptions(merge: true));
-                await FirebaseFirestore.instance.collection('users').doc(uid).set({'phone': clean}, SetOptions(merge: true));
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              child: const Text('حفظ ومتابعة', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDlgState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF1E1E1E),
+            title: const Text('تأكيد رقم هاتف العميل برسالة SMS', style: TextStyle(color: Colors.amber, fontSize: 15)),
+            content: TextField(
+              controller: phoneCtrl,
+              keyboardType: TextInputType.phone,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(hintText: '01xxxxxxxxx', hintStyle: TextStyle(color: Colors.grey)),
             ),
-          ],
+            actions: [
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
+                onPressed: sending
+                    ? null
+                    : () async {
+                        final clean = phoneCtrl.text.trim().replaceAll(RegExp(r'[^0-9]'), '');
+                        if (clean.length < 11) {
+                          _showSnack('يرجى إدخال رقم موبايل مصري صحيح (11 رقم)', isError: true);
+                          return;
+                        }
+                        setDlgState(() => sending = true);
+                        final existingPhone = await FirebaseFirestore.instance.collection('clients').where('phone', isEqualTo: clean).limit(1).get();
+                        if (existingPhone.docs.isNotEmpty && existingPhone.docs.first.id != uid) {
+                          setDlgState(() => sending = false);
+                          _showSnack('رقم الهاتف مسجل بحساب آخر بالفعل', isError: true);
+                          return;
+                        }
+                        await FirebaseAuth.instance.verifyPhoneNumber(
+                          phoneNumber: _formatEgyptPhone(clean),
+                          verificationCompleted: (cred) async {
+                            try {
+                              await FirebaseAuth.instance.currentUser?.linkWithCredential(cred);
+                            } catch (_) {}
+                            await FirebaseFirestore.instance.collection('clients').doc(uid).set({'phone': clean, 'phoneVerified': true}, SetOptions(merge: true));
+                            await FirebaseFirestore.instance.collection('users').doc(uid).set({'phone': clean, 'phoneVerified': true}, SetOptions(merge: true));
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                          verificationFailed: (e) {
+                            setDlgState(() => sending = false);
+                            _showSnack('تعذر إرسال كود SMS: ${e.message ?? "تأكد من الرقم"}', isError: true);
+                          },
+                          codeSent: (verId, _) async {
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            await _verifyLinkSmsCode(verId, uid, clean);
+                          },
+                          codeAutoRetrievalTimeout: (_) {},
+                        );
+                      },
+                child: Text(sending ? 'جاري الإرسال...' : 'إرسال كود التفعيل', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _verifyLinkSmsCode(String verificationId, String uid, String cleanPhone) async {
+    final codeCtrl = TextEditingController();
+    bool verifying = false;
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDlgState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF1E1E1E),
+            title: const Text('أدخل كود التفعيل SMS (6 أرقام)', style: TextStyle(color: Colors.amber, fontSize: 15)),
+            content: TextField(
+              controller: codeCtrl,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              style: const TextStyle(color: Colors.white, letterSpacing: 4, fontSize: 18),
+              textAlign: TextAlign.center,
+              decoration: const InputDecoration(hintText: '000000', hintStyle: TextStyle(color: Colors.grey)),
+            ),
+            actions: [
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
+                onPressed: verifying
+                    ? null
+                    : () async {
+                        final code = codeCtrl.text.trim();
+                        if (code.length < 6) return;
+                        setDlgState(() => verifying = true);
+                        try {
+                          final cred = PhoneAuthProvider.credential(verificationId: verificationId, smsCode: code);
+                          try {
+                            await FirebaseAuth.instance.currentUser?.linkWithCredential(cred);
+                          } catch (_) {}
+                          await FirebaseFirestore.instance.collection('clients').doc(uid).set({'phone': cleanPhone, 'phoneVerified': true}, SetOptions(merge: true));
+                          await FirebaseFirestore.instance.collection('users').doc(uid).set({'phone': cleanPhone, 'phoneVerified': true}, SetOptions(merge: true));
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          _showSnack('تم توثيق رقم الهاتف بنجاح ✔');
+                        } catch (_) {
+                          setDlgState(() => verifying = false);
+                          _showSnack('كود التفعيل غير صحيح، حاول مرة أخرى', isError: true);
+                        }
+                      },
+                child: Text(verifying ? 'جاري التحقق...' : 'تأكيد الرقم', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -143,11 +227,11 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
       final auth = FirebaseAuth.instance;
       final db = FirebaseFirestore.instance;
       if (_isLoginMode) {
-        final id = _loginIdController.text.trim();
+        final inp = _loginIdController.text.trim();
         final pass = _passwordController.text.trim();
-        String email = id;
-        if (!id.contains('@')) {
-          final clean = id.replaceAll(RegExp(r'[^0-9]'), '');
+        String email = inp;
+        if (!inp.contains('@')) {
+          final clean = inp.replaceAll(RegExp(r'[^0-9]'), '');
           final q = await db.collection('clients').where('phone', isEqualTo: clean).limit(1).get();
           email = (q.docs.isNotEmpty && q.docs.first.data()['email'] != null)
               ? q.docs.first.data()['email']
@@ -157,6 +241,17 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
       } else {
         final name = _nameController.text.trim();
         final phone = _phoneController.text.trim().replaceAll(RegExp(r'[^0-9]'), '');
+        if (phone.length < 11) {
+          _showSnack('يرجى إدخال رقم موبايل مصري صحيح (11 رقم)', isError: true);
+          if (mounted) setState(() => _isLoading = false);
+          return;
+        }
+        final existingPhone = await db.collection('clients').where('phone', isEqualTo: phone).limit(1).get();
+        if (existingPhone.docs.isNotEmpty) {
+          _showSnack('رقم الهاتف مسجل بحساب آخر بالفعل، يرجى تسجيل الدخول', isError: true);
+          if (mounted) setState(() => _isLoading = false);
+          return;
+        }
         final rawEmail = _emailController.text.trim();
         final pass = _passwordController.text.trim();
         final regEmail = rawEmail.isNotEmpty ? rawEmail : _phoneToEmail(phone);
@@ -166,6 +261,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
           'uid': cred.user!.uid,
           'name': name,
           'phone': phone,
+          'phoneVerified': false,
           'email': regEmail,
           'realEmail': rawEmail,
           'role': 'client',
@@ -175,22 +271,37 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
         };
         await db.collection('clients').doc(cred.user!.uid).set(data);
         await db.collection('users').doc(cred.user!.uid).set(data, SetOptions(merge: true));
+
+        await auth.verifyPhoneNumber(
+          phoneNumber: _formatEgyptPhone(phone),
+          verificationCompleted: (pCred) async {
+            try {
+              await cred.user?.linkWithCredential(pCred);
+            } catch (_) {}
+            await db.collection('clients').doc(cred.user!.uid).set({'phoneVerified': true}, SetOptions(merge: true));
+            await db.collection('users').doc(cred.user!.uid).set({'phoneVerified': true}, SetOptions(merge: true));
+          },
+          verificationFailed: (e) {
+            _showSnack('تم إنشاء الحساب ولكن تعذر إرسال SMS: ${e.message ?? ""}', isError: true);
+          },
+          codeSent: (verId, _) async {
+            await _verifyLinkSmsCode(verId, cred.user!.uid, phone);
+          },
+          codeAutoRetrievalTimeout: (_) {},
+        );
       }
       await ClientHelpers.playNotificationSound();
       if (mounted) {
         Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const ClientMainLayout()), (_) => false);
       }
     } on FirebaseAuthException catch (e) {
-      String msg = 'بيانات الدخول غير صحيحة.';
-      if (e.code == 'email-already-in-use') msg = 'هذا الحساب مسجل بالفعل.';
-      if (e.code == 'weak-password') msg = 'كلمة السر ضعيفة (6 أحرف على الأقل).';
+      String msg = 'بيانات الدخول غير صحيحة';
+      if (e.code == 'email-already-in-use') msg = 'هذا الحساب مسجل بالفعل، اضغط تسجيل الدخول';
+      if (e.code == 'weak-password') msg = 'كلمة المرور ضعيفة (6 أحرف على الأقل)';
       _showSnack(msg, isError: true);
     } catch (_) {
-      _showSnack('تعذر الاتصال بالخادم، حاول مرة أخرى.', isError: true);
+      _showSnack('تعذر الاتصال، حاول مرة أخرى', isError: true);
     } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
   void _showSmsCodeDialog(String verificationId) {
     final codeCtrl = TextEditingController();
     bool verifying = false;
