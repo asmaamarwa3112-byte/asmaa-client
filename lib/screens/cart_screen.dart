@@ -143,7 +143,7 @@ class _CartScreenState extends State<CartScreen> {
       });
       await ClientHelpers.playSound();
       _showMsg('تم تطبيق كود الخصم ($code) بنجاح', Colors.green);
-      _showMsg('تعذر التحقق من الكود: $e', Colors.red);
+      _showMsg('تعذر التحقق من الكود، حاول مرة أخرى', Colors.red);
     } finally {
       if (mounted) setState(() => _checkingPromo = false);
     }
