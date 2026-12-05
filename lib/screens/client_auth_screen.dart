@@ -342,11 +342,12 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                   icon: const Icon(Icons.chat),
                   label: const Text('استلام كود التفعيل على واتساب', style: TextStyle(fontWeight: FontWeight.bold)),
                   onPressed: () async {
-                    final intlPhone = cleanPhone.startsWith('0') ? '2$cleanPhone' : cleanPhone;
-                    final msg = Uri.encodeComponent('كود التفعيل الخاص بك في تطبيق أسماء المصطفى للتوصيل هو: $otpCode');
+                                        final intlPhone = cleanPhone.startsWith('0') ? '2$cleanPhone' : cleanPhone;
+                    final msg = Uri.encodeComponent('كود التفعيل الخاص بي في تطبيق أسماء المصطفى ($intlPhone) هو: $otpCode');
                     final waUri = Uri.parse('https://wa.me');
-                    await launchUrl(waUri, mode: LaunchMode.externalApplication);
-                  },
+                    if (!await launchUrl(waUri, mode: LaunchMode.externalApplication)) {
+                      await launchUrl(waUri, mode: LaunchMode.platformDefault);
+                    }
                 ),
               ),
               const SizedBox(height: 14),
