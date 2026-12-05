@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../utils/client_helpers.dart';
 import 'home_order_screen.dart';
 import 'orders_history_screen.dart';
+import 'client_auth_screen.dart';
 
 class ClientMainLayout extends StatefulWidget {
   const ClientMainLayout({super.key});
@@ -269,8 +270,13 @@ class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
                   leading: const Icon(Icons.logout, color: Colors.red),
                   title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 14)),
                   onTap: () async {
-                    await FirebaseAuth.instance.signOut();
-                  },
+  await FirebaseAuth.instance.signOut();
+  if (!context.mounted) return;
+  Navigator.of(context).pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
+    (route) => false,
+  );
+},
                 ),
               ],
             ),
