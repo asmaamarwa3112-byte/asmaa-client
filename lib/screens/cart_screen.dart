@@ -86,6 +86,7 @@ class _CartScreenState extends State<CartScreen> {
       _showMsg('اكتب كود الخصم أولاً', Colors.orange);
       return;
     }
+
     setState(() => _checkingPromo = true);
     try {
       final snap = await FirebaseFirestore.instance
@@ -111,7 +112,7 @@ class _CartScreenState extends State<CartScreen> {
         _discountFixed = (data['discountFixed'] ?? data['amount'] ?? 0).toDouble();
       });
       await ClientHelpers.playSound();
-      _showMsg('تم تطبيق كود الخصم ($code) بنجاح!', Colors.green);
+      _showMsg('تم تطبيق كود الخصم ($code) بنجاح', Colors.green);
     } catch (e) {
       _showMsg('تعذر التحقق من الكود: $e', Colors.red);
     } finally {
@@ -149,6 +150,7 @@ class _CartScreenState extends State<CartScreen> {
     }
     return null;
   }
+
   Future<void> _confirmAndSendOrder() async {
     await ClientHelpers.playSound();
     setState(() => _isSubmitting = true);
@@ -203,7 +205,7 @@ class _CartScreenState extends State<CartScreen> {
         'clientName': widget.clientName,
         'clientPhone': widget.clientPhone,
         'clientAddress': fullAddress,
-        'addressTitle': addr['title'] ?? 'المنزل',
+        'addressTitle': addr['title'] ?? 'العنوان',
         'street': addr['street'] ?? '',
         'building': addr['building'] ?? '',
         'floor': addr['floor'] ?? '',
@@ -218,6 +220,8 @@ class _CartScreenState extends State<CartScreen> {
         'details': widget.details,
         'promoCode': _appliedPromoCode,
         'originalPrice': widget.approvedPrice,
+        'pickupLat': widget.pickupLoc.latitude,
+        'pickupLng': widget.pickupLoc.longitude,
         'storeLat': widget.pickupLoc.latitude,
         'storeLng': widget.pickupLoc.longitude,
         'pickupAddress': widget.pickupAddress,
@@ -228,16 +232,16 @@ class _CartScreenState extends State<CartScreen> {
         'durationMinutes': widget.durationMinutes,
         'estimatedPrice': finalPrice,
         'deliveryPrice': finalPrice,
+        'adminProfit': adminProfit,
         'captainNet': captainNet,
         'clientAttachmentUrl': uploadedImageUrl,
         'invoiceAmount': 0.0,
-        'invoiceImageUrl': '',
+        'isInvoiceSubmitted': false,
         'totalWithInvoice': finalPrice,
         'paymentMethod': 'نقدي',
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
       });
-
       await FirebaseFirestore.instance.collection('admin_financials').doc(orderRef.id).set({
         'orderId': orderRef.id,
         'adminProfit': adminProfit,
@@ -252,17 +256,44 @@ class _CartScreenState extends State<CartScreen> {
       });
 
       await ClientHelpers.playNotificationSound(forceTest: true);
-      if (!mounted) return;
-      _showMsg('تم إرسال طلبك بنجاح! التكلفة المعتمدة: ${finalPrice.toStringAsFixed(0)} ج.م', Colors.green);
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => const OrdersHistoryScreen()),
-        (route) => route.isFirst,
-      );
+      if (mounted) {
+        _showMsg('تم إرسال طلبك بنجاح! التكلفة المعتمدة: ${finalPrice.toStringAsFixed(0)} ج.م', Colors.green);
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const OrdersHistoryScreen()),
+          (route) => route.isFirst,
+        );
+      }
     } catch (e) {
       if (mounted) _showMsg('حدث خطأ أثناء إرسال الطلب: $e', Colors.red);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _cancelOrderAndClear() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('إلغاء الطلب', style: TextStyle(fontWeight: FontWeight.bold, color: _brandColor)),
+          content: const Text('هل تريد بالتأكيد إلغاء هذا الطلب ومسح تفاصيله والمسار؟'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('تراجع')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('نعم، إلغاء الطلب', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirm == true && mounted) {
+      await ClientHelpers.playSound();
+      if (mounted) Navigator.pop(context, true);
     }
   }
 
@@ -276,7 +307,7 @@ class _CartScreenState extends State<CartScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF6F7F9),
+        backgroundColor: const Color(0xFFF6F7FB),
         appBar: AppBar(
           backgroundColor: Colors.white,
           foregroundColor: _brandColor,
@@ -298,7 +329,7 @@ class _CartScreenState extends State<CartScreen> {
                     if (widget.isRide) _row('نوع المركبة:', widget.vehicleType == 'car' ? 'سيارة' : 'موتوسيكل'),
                     if (widget.details.isNotEmpty) ...[
                       const Divider(height: 16),
-                      const Text('الأصناف / التفاصيل المطلوبة:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
+                      const Text('التفاصيل المطلوبة / الأصناف:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
                       const SizedBox(height: 4),
                       Text(widget.details, style: const TextStyle(color: Colors.black87, fontSize: 13, height: 1.5)),
                     ],
@@ -318,7 +349,7 @@ class _CartScreenState extends State<CartScreen> {
                   children: [
                     _row('الاسم:', widget.clientName),
                     _row('رقم الموبايل:', widget.clientPhone),
-                    _row('العنوان (${widget.selectedAddress['title'] ?? 'المختار'}):', (widget.selectedAddress['fullAddress'] ?? '').toString()),
+                    _row('العنوان (${widget.selectedAddress['title'] ?? 'العنوان'}):', (widget.selectedAddress['fullAddress'] ?? '').toString()),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -329,7 +360,7 @@ class _CartScreenState extends State<CartScreen> {
                     _row('نقطة الانطلاق:', widget.pickupAddress),
                     _row('نقطة الوصول:', widget.dropoffAddress),
                     _row('المسافة الفعلية:', '${widget.distanceKm} كم'),
-                    const Divider(height: 18),
+                    const Divider(height: 16),
                     Row(
                       children: [
                         Expanded(
@@ -340,7 +371,7 @@ class _CartScreenState extends State<CartScreen> {
                               hintText: 'أدخل كود الخصم / العروض',
                               hintStyle: const TextStyle(fontSize: 12, color: Colors.black45),
                               filled: true,
-                              fillColor: const Color(0xFFF6F7F9),
+                              fillColor: const Color(0xFFF6F7FB),
                               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
                             ),
@@ -363,11 +394,11 @@ class _CartScreenState extends State<CartScreen> {
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: const Color(0xFFFCE4EC), borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(color: const Color(0xFFFFCEEC), borderRadius: BorderRadius.circular(12)),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                            const Text('الإجمالي النهائي المعتمد:', style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 15)),
+                          const Text('الإجمالي النهائي المعتمد:', style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 15)),
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
@@ -405,50 +436,10 @@ class _CartScreenState extends State<CartScreen> {
                           ),
                   ),
                 ),
-                const SizedBox(height: 20),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _card({required String title, required IconData icon, required List<Widget> children}) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 5, offset: Offset(0, 2))],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: _brandColor, size: 20),
-              const SizedBox(width: 8),
-              Text(title, style: const TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 15)),
-            ],
-          ),
-          const Divider(height: 18),
-          ...children,
-        ],
-      ),
-    );
-  }
-
-  Widget _row(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('$label ', style: const TextStyle(color: Colors.black54, fontSize: 13, fontWeight: FontWeight.bold)),
-          Expanded(child: Text(value, style: const TextStyle(color: Colors.black87, fontSize: 13))),
-        ],
-      ),
-    );
-  }
-}
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red.shade700,
+                      side: BorderSide(color: Colors.red.shade400, width: 1.5),
