@@ -293,7 +293,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         _approvedPrice = ((result['estimatedPrice'] ?? 0.0) as num).toDouble();
         if (_approvedPrice <= 0) {
           _approvedPrice = ClientHelpers.calculateDeliveryFee(
-            distanceKm: _distanceKm,
+          _distanceKm,
             isRide: _isRide,
             vehicleType: _selectedVehicleType,
             durationMinutes: _durationMinutes,
