@@ -306,6 +306,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
     }
   }
   void _showSmsCodeDialog(String verificationId) {
+ final codeCtrl = TextEditingController();
     bool verifying = false;
     showDialog(
       context: context,
