@@ -16,9 +16,14 @@ workflows:
           python3 -c '
           import glob, os, shutil, json
           pkg = "com.asmaa.client"
+          api_key = "AIzaSyDummyKeyForMapInit"
           if os.path.exists("google-services.json"):
               gs = json.load(open("google-services.json"))
               pkg = gs["client"][0]["client_info"]["android_client_info"]["package_name"]
+              try:
+                  api_key = gs["client"][0]["api_key"][0]["current_key"]
+              except Exception:
+                  pass
           for p in glob.glob("android/**/build.gradle*", recursive=True):
               txt = open(p).read()
               txt = txt.replace("flutter.compileSdkVersion", "36").replace("flutter.targetSdkVersion", "36").replace("com.asmaa.asmaa_client", pkg)
@@ -34,7 +39,15 @@ workflows:
           m_path = "android/app/src/main/AndroidManifest.xml"
           if os.path.exists(m_path):
               m = open(m_path).read()
-              m = m.replace("android:label=\"asmaa_client\"", "android:label=\"أسماء المصطفى\"")
+              perms = """    <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+              <uses-permission android:name="android.permission.CAMERA"/>
+              <application"""
+              meta = f"""        <meta-data android:name="com.google.android.geo.API_KEY" android:value="{api_key}"/>
+              </application>"""
+              m = m.replace("android:label=\"asmaa_client\"", "android:label=\"عميل أسماء المصطفى\"")
+              m = m.replace("<application", perms).replace("</application>", meta)
               open(m_path, "w").write(m)
           logo_src = "assets/logo.png" if os.path.exists("assets/logo.png") else ("logo.png" if os.path.exists("logo.png") else None)
           if logo_src:
