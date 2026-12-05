@@ -17,6 +17,11 @@ workflows:
           flutter pub get
           python3 -c '
           import glob, os, shutil, json
+          if os.path.exists("lib/main.dart"):
+              m_dart = open("lib/main.dart").read()
+              if "await Firebase.initializeApp" in m_dart and "try {" not in m_dart:
+                  m_dart = m_dart.replace("await Firebase.initializeApp();", "try { await Firebase.initializeApp(); } catch (e) { print(e); }")
+                  open("lib/main.dart", "w").write(m_dart)
           pkg = "com.asmaa.client"
           api_key = "AIzaSyDummyKeyForMapInit"
           if os.path.exists("google-services.json"):
