@@ -14,7 +14,6 @@ import 'map_picker_screen.dart';
 
 class HomeOrderScreen extends StatefulWidget {
   const HomeOrderScreen({super.key});
-
   @override
   State<HomeOrderScreen> createState() => _HomeOrderScreenState();
 }
@@ -45,6 +44,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   File? _attachedImage;
 
   static const Color _brandColor = Color(0xFF8E1C58);
+
   InputDecoration _dec(String label, IconData icon) => InputDecoration(
         labelText: label,
         labelStyle: const TextStyle(fontSize: 12, color: Colors.black54),
@@ -55,7 +55,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
       );
-
   final List<Map<String, dynamic>> _categories = [
     {'title': 'مطاعم', 'sub': 'اطلب طعامك', 'badge': 'متاح', 'icon': Icons.restaurant},
     {'title': 'سوبرماركت', 'sub': 'مقاضي البيت', 'badge': '', 'icon': Icons.shopping_cart},
@@ -127,7 +126,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       }
     });
   }
-
   Future<void> _autoDetectClientZoneSilently() async {
     try {
       LocationPermission perm = await Geolocator.checkPermission();
@@ -216,18 +214,12 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                 const SizedBox(height: 8),
                 TextField(controller: landmarkCtrl, style: const TextStyle(color: Colors.black87), decoration: _dec('علامة مميزة بجوارك (مسجد، صيدلية...)', Icons.pin_drop)),
                 const SizedBox(height: 16),
-                                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _brandColor,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                     ),
-                                child: const Text('حفظ العنوان', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),  
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: _brandColor, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                  child: const Text('حفظ العنوان', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
                   onPressed: () async {
                     if (streetCtrl.text.trim().isEmpty || buildingCtrl.text.trim().isEmpty) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        const SnackBar(content: Text('يرجى إدخال اسم الشارع ورقم العمارة'), backgroundColor: Colors.red),
-                      );
+                      ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('يرجى إدخال اسم الشارع ورقم العمارة'), backgroundColor: Colors.red));
                       return;
                     }
                     final parts = <String>[
@@ -253,10 +245,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     });
                     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
                     if (uid.isNotEmpty) {
-                      await FirebaseFirestore.instance.collection('clients').doc(uid).set({
-                        'addresses': updated,
-                        'address': newAddr['fullAddress'],
-                      }, SetOptions(merge: true));
+                      await FirebaseFirestore.instance.collection('clients').doc(uid).set({'addresses': updated, 'address': newAddr['fullAddress']}, SetOptions(merge: true));
                     }
                     if (ctx.mounted) Navigator.pop(ctx);
                   },
@@ -268,6 +257,14 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       ),
     );
   }
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(source: source, imageQuality: 75);
+      if (picked != null && mounted) {
+        setState(() => _attachedImage = File(picked.path));
+      }
+    } catch (_) {}
   }
 
   Future<void> _openMap() async {
@@ -376,7 +373,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   void _showMsg(String text, Color color) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
   }
-
   bool _matchesCategory(String storeCat, String title) {
     final c = storeCat.trim().toLowerCase();
     if (title == 'مطاعم') return c.contains('مطعم') || c.contains('مطاعم') || c.contains('restaurant');
@@ -428,10 +424,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         controller: scrollCtrl,
                         children: [
                           ListTile(
-                            leading: const CircleAvatar(
-                              backgroundColor: Color(0xFFFFF7F9),
-                              child: Icon(Icons.add_location_alt, color: _brandColor),
-                            ),
+                            leading: const CircleAvatar(backgroundColor: Color(0xFFFFF7F9), child: Icon(Icons.add_location_alt, color: _brandColor)),
                             title: const Text('تحديد مكان آخر يدوياً على الخريطة', style: TextStyle(fontWeight: FontWeight.bold)),
                             subtitle: const Text('اختر أي نقطة على الخريطة مباشرة'),
                             onTap: () {
@@ -463,17 +456,13 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                 margin: const EdgeInsets.only(bottom: 8),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                 child: ListTile(
-                                  leading: const CircleAvatar(
-                                    backgroundColor: Color(0xFFFFCEEC),
-                                    child: Icon(Icons.storefront, color: _brandColor),
-                                  ),
+                                  leading: const CircleAvatar(backgroundColor: Color(0xFFFFCEEC), child: Icon(Icons.storefront, color: _brandColor)),
                                   title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
                                   subtitle: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(address),
-                                      if (offerText.isNotEmpty)
-                                        Text('🔥 $offerText', style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 12)),
+                                      if (offerText.isNotEmpty) Text('🔥 $offerText', style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 12)),
                                     ],
                                   ),
                                   trailing: const Icon(Icons.arrow_forward_ios, size: 15, color: _brandColor),
@@ -505,7 +494,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       ),
     );
   }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -548,10 +536,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                           width: 250,
                           margin: const EdgeInsets.only(left: 8, bottom: 10),
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(colors: [_brandColor, Color(0xFFC2185B)]),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
+                          decoration: BoxDecoration(gradient: const LinearGradient(colors: [_brandColor, Color(0xFFC2185B)]), borderRadius: BorderRadius.circular(14)),
                           child: Row(
                             children: [
                               const Icon(Icons.local_offer, color: Colors.white, size: 22),
@@ -562,8 +547,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-                                    if (desc.isNotEmpty)
-                                      Text(desc, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                                    if (desc.isNotEmpty) Text(desc, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11)),
                                   ],
                                 ),
                               ),
@@ -577,11 +561,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               ),
               Container(
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 5, offset: Offset(0, 2))],
-                ),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 5, offset: Offset(0, 2))]),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -589,11 +569,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text('بيانات العميل وعناوين التوصيل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: _brandColor)),
-                        TextButton.icon(
-                          onPressed: _showAddAddressDialog,
-                          icon: const Icon(Icons.add_location_alt, size: 18, color: _brandColor),
-                          label: const Text('إضافة عنوان جديد', style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 12)),
-                        ),
+                        TextButton.icon(onPressed: _showAddAddressDialog, icon: const Icon(Icons.add_location_alt, size: 18, color: _brandColor), label: const Text('إضافة عنوان جديد', style: TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 12))),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -610,11 +586,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         onTap: _showAddAddressDialog,
                         child: Container(
                           padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFCEEC),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: _brandColor),
-                          ),
+                          decoration: BoxDecoration(color: const Color(0xFFFFCEEC), borderRadius: BorderRadius.circular(12), border: Border.all(color: _brandColor)),
                           child: const Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -635,15 +607,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                             value: _selectedAddressIndex < _savedAddresses.length ? _selectedAddressIndex : 0,
                             items: List.generate(_savedAddresses.length, (idx) {
                               final a = _savedAddresses[idx];
-                              return DropdownMenuItem<int>(
-                                value: idx,
-                                child: Text(
-                                  '${a['title']}: ${a['fullAddress']}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(color: Colors.black87, fontSize: 12, fontWeight: FontWeight.bold),
-                                ),
-                              );
+                              return DropdownMenuItem<int>(value: idx, child: Text('${a['title']}: ${a['fullAddress']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black87, fontSize: 12, fontWeight: FontWeight.bold)));
                             }),
                             onChanged: (v) {
                               if (v != null) setState(() => _selectedAddressIndex = v);
@@ -661,12 +625,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: _categories.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  childAspectRatio: 2.15,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                ),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 2.15, crossAxisSpacing: 10, mainAxisSpacing: 10),
                 itemBuilder: (ctx, i) {
                   final cat = _categories[i];
                   final title = cat['title'].toString();
@@ -687,12 +646,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     },
                     child: Container(
                       padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: selected ? _brandColor : Colors.transparent, width: 1.8),
-                        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 5, offset: Offset(0, 2))],
-                      ),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: selected ? _brandColor : Colors.transparent, width: 1.8), boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 5, offset: Offset(0, 2))]),
                       child: Row(
                         children: [
                           Expanded(
@@ -700,24 +654,13 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                if (badge.isNotEmpty)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                    margin: const EdgeInsets.only(bottom: 3),
-                                    decoration: BoxDecoration(color: _brandColor, borderRadius: BorderRadius.circular(6)),
-                                    child: Text(badge, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
-                                  ),
+                                if (badge.isNotEmpty) Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1), margin: const EdgeInsets.only(bottom: 3), decoration: BoxDecoration(color: _brandColor, borderRadius: BorderRadius.circular(6)), child: Text(badge, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold))),
                                 Text(title, style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 13)),
                                 Text(cat['sub'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black54, fontSize: 10)),
                               ],
                             ),
                           ),
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(color: const Color(0xFFFFCEEC), borderRadius: BorderRadius.circular(12)),
-                            child: Icon(cat['icon'], color: _brandColor, size: 24),
-                          ),
+                          Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0xFFFFCEEC), borderRadius: BorderRadius.circular(12)), child: Icon(cat['icon'], color: _brandColor, size: 24)),
                         ],
                       ),
                     ),
@@ -745,12 +688,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   children: [
                     Expanded(
                       child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _selectedVehicleType == 'bike' ? _brandColor : Colors.white,
-                          foregroundColor: _selectedVehicleType == 'bike' ? Colors.white : Colors.black87,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
+                        style: ElevatedButton.styleFrom(backgroundColor: _selectedVehicleType == 'bike' ? _brandColor : Colors.white, foregroundColor: _selectedVehicleType == 'bike' ? Colors.white : Colors.black87, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                         onPressed: () => setState(() => _selectedVehicleType = 'bike'),
                         icon: const Icon(Icons.motorcycle),
                         label: const Text('موتوسيكل (من 35 ج)'),
@@ -759,12 +697,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _selectedVehicleType == 'car' ? _brandColor : Colors.white,
-                          foregroundColor: _selectedVehicleType == 'car' ? Colors.white : Colors.black87,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
+                        style: ElevatedButton.styleFrom(backgroundColor: _selectedVehicleType == 'car' ? _brandColor : Colors.white, foregroundColor: _selectedVehicleType == 'car' ? Colors.white : Colors.black87, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                         onPressed: () => setState(() => _selectedVehicleType = 'car'),
                         icon: const Icon(Icons.directions_car),
                         label: const Text('سيارة (من 70 ج)'),
@@ -778,11 +711,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                 onTap: _openMap,
                 child: Container(
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: _isMapPicked ? Colors.green.shade50 : Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _isMapPicked ? Colors.green : _brandColor, width: 1.8),
-                  ),
+                  decoration: BoxDecoration(color: _isMapPicked ? Colors.green.shade50 : Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: _isMapPicked ? Colors.green : _brandColor, width: 1.8)),
                   child: Row(
                     children: [
                       Icon(_isMapPicked ? Icons.check_circle : Icons.map_outlined, color: _isMapPicked ? Colors.green : _brandColor, size: 30),
@@ -791,10 +720,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              _isMapPicked ? 'تم اعتماد المسار والتسعيرة (${_distanceKm.toStringAsFixed(1)} كم)' : 'تحديد نقطتي الانطلاق والوصول على الخريطة',
-                              style: TextStyle(color: _isMapPicked ? Colors.green.shade900 : Colors.black87, fontWeight: FontWeight.bold, fontSize: 13),
-                            ),
+                            Text(_isMapPicked ? 'تم اعتماد المسار والتسعيرة (${_distanceKm.toStringAsFixed(1)} كم)' : 'تحديد نقطتي الانطلاق والوصول على الخريطة', style: TextStyle(color: _isMapPicked ? Colors.green.shade900 : Colors.black87, fontWeight: FontWeight.bold, fontSize: 13)),
                             if (_isMapPicked) ...[
                               const SizedBox(height: 4),
                               Text('من: $_pickupAddress', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black54, fontSize: 11)),
@@ -808,61 +734,32 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       const Icon(Icons.arrow_forward_ios, color: Colors.black45, size: 16),
                     ],
                   ),
-               }, 
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _detailsCtrl,
                 maxLines: 3,
                 style: const TextStyle(color: Colors.black87),
-                decoration: _dec(
-                  _isRide
-                      ? 'ملاحظات إضافية للكابتن...'
-                      : (_selectedCategory == 'اشحن أي حاجة' ? 'اكتب وصف الشحنة / الطرد المطلوب توصيله...' : 'اكتب تفاصيل الطلب أو الأصناف المطلوبة...'),
-                  Icons.edit_note,
-                ),
+                decoration: _dec(_isRide ? 'ملاحظات إضافية للكابتن...' : (_selectedCategory == 'اشحن أي حاجة' ? 'اكتب وصف الشحنة / الطرد المطلوب توصيله...' : 'اكتب تفاصيل الطلب أو الأصناف المطلوبة...'), Icons.edit_note),
               ),
               const SizedBox(height: 10),
               Row(
                 children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: _brandColor, side: const BorderSide(color: _brandColor), padding: const EdgeInsets.symmetric(vertical: 12)),
-                      onPressed: () => _pickImage(ImageSource.camera),
-                      icon: const Icon(Icons.camera_alt),
-                      label: const Text('تصوير بالكاميرا'),
-                    ),
-                  ),
+                  Expanded(child: OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _brandColor, side: const BorderSide(color: _brandColor), padding: const EdgeInsets.symmetric(vertical: 12)), onPressed: () => _pickImage(ImageSource.camera), icon: const Icon(Icons.camera_alt), label: const Text('تصوير بالكاميرا'))),
                   const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: Colors.black87, side: BorderSide(color: Colors.grey.shade400), padding: const EdgeInsets.symmetric(vertical: 12)),
-                      onPressed: () => _pickImage(ImageSource.gallery),
-                      icon: const Icon(Icons.photo_library),
-                      label: const Text('من المعرض'),
-                    ),
-                  ),
+                  Expanded(child: OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: Colors.black87, side: BorderSide(color: Colors.grey.shade400), padding: const EdgeInsets.symmetric(vertical: 12)), onPressed: () => _pickImage(ImageSource.gallery), icon: const Icon(Icons.photo_library), label: const Text('من المعرض'))),
                 ],
               ),
-              if (_attachedImage != null)
-                const Padding(
-                  padding: EdgeInsets.only(top: 6),
-                  child: Text('✔ تم إرفاق صورة بنجاح', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 12)),
-                ),
+              if (_attachedImage != null) const Padding(padding: EdgeInsets.only(top: 6), child: Text('✔ تم إرفاق صورة بنجاح', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 12))),
               const SizedBox(height: 16),
               SizedBox(
                 height: 54,
                 child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _brandColor,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
+                  style: ElevatedButton.styleFrom(backgroundColor: _brandColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                   onPressed: _goToCartScreen,
                   icon: const Icon(Icons.shopping_cart_checkout, color: Colors.white),
-                  label: Text(
-                    _isMapPicked ? 'مراجعة السلة وإتمام الطلب (${_approvedPrice.toStringAsFixed(0)} ج.م)' : 'مراجعة السلة وإتمام الطلب',
-                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
+                  label: Text(_isMapPicked ? 'مراجعة السلة وإتمام الطلب (${_approvedPrice.toStringAsFixed(0)} ج.م)' : 'مراجعة السلة وإتمام الطلب', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                 ),
               ),
               const SizedBox(height: 20),
@@ -873,4 +770,3 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     );
   }
 }
-
