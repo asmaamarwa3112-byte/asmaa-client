@@ -3,75 +3,12 @@ workflows:
     name: Build Asmaa Client APK
     max_build_duration: 60
     scripts:
-      - name: Setup Flutter Project
+      - name: Get Flutter packages
         script: |
-          cp pubspec.yaml pubspec_bkp.yaml
-          cp -r lib lib_bkp
-          [ -d assets ] && cp -r assets assets_bkp || true
-          [ -f android/app/google-services.json ] && cp android/app/google-services.json gs_bkp.json || true
-          [ -f google-services.json ] && cp google-services.json gs_bkp.json || true
-          rm -rf android
-          flutter create --platforms=android --org com.asmaa .
-          mv pubspec_bkp.yaml pubspec.yaml
-          rm -rf lib && mv lib_bkp lib
-          [ -d assets_bkp ] && rm -rf assets && mv assets_bkp assets || true
-          [ -f gs_bkp.json ] && cp gs_bkp.json android/app/google-services.json && cp gs_bkp.json google-services.json || true
+          flutter clean
           flutter pub get
-          python3 -c '
-          import glob, os, shutil, json, re
-          if os.path.exists("lib/main.dart"):
-              m_dart = open("lib/main.dart").read()
-              m_dart = re.sub(r"await\s+Firebase\.initializeApp\([^)]*\)\s*;", "try { await Firebase.initializeApp(); } catch (e) {}", m_dart)
-              open("lib/main.dart", "w").write(m_dart)
-          pkg = "com.asmaa.client"
-          api_key = "AIzaSyDummyKeyForMapInit"
-          if os.path.exists("google-services.json"):
-              gs = json.load(open("google-services.json"))
-              pkg = gs["client"][0]["client_info"]["android_client_info"]["package_name"]
-              try:
-                  api_key = gs["client"][0]["api_key"][0]["current_key"]
-              except Exception:
-                  pass
-          for p in glob.glob("android/**/build.gradle*", recursive=True):
-              txt = open(p).read()
-              txt = txt.replace("flutter.compileSdkVersion", "36").replace("flutter.targetSdkVersion", "36").replace("com.asmaa.asmaa_client", pkg)
-              if "defaultConfig {" in txt:
-                  txt = txt.replace("defaultConfig {", "defaultConfig {\n        multiDexEnabled = true")
-              open(p, "w").write(txt)
-          if os.path.exists("android/settings.gradle.kts"):
-              s = open("android/settings.gradle.kts").read()
-              s = s.replace("plugins {", "plugins {\n    id(\"com.google.gms.google-services\") version \"4.4.2\" apply false")
-              open("android/settings.gradle.kts", "w").write(s)
-          if os.path.exists("android/app/build.gradle.kts"):
-              b = open("android/app/build.gradle.kts").read()
-              b = b.replace("plugins {", "plugins {\n    id(\"com.google.gms.google-services\")")
-              open("android/app/build.gradle.kts", "w").write(b)
-          m_path = "android/app/src/main/AndroidManifest.xml"
-          if os.path.exists(m_path):
-              m = open(m_path).read()
-              perms = """    <uses-permission android:name="android.permission.INTERNET"/>
-              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-              <uses-permission android:name="android.permission.CAMERA"/>
-              <application"""
-              meta = f"""        <meta-data android:name="com.google.android.geo.API_KEY" android:value="{api_key}"/>
-              </application>"""
-              m = m.replace("android:label=\"asmaa_client\"", "android:label=\"عميل أسماء المصطفى\"")
-              m = m.replace("<application", perms).replace("</application>", meta)
-              open(m_path, "w").write(m)
-          logo_src = "assets/logo.png" if os.path.exists("assets/logo.png") else ("logo.png" if os.path.exists("logo.png") else None)
-          if logo_src:
-              for icon in glob.glob("android/app/src/main/res/mipmap-*/ic_launcher.png"):
-                  shutil.copy(logo_src, icon)
-          pub_cache = os.path.expanduser("~/.pub-cache/hosted/pub.dev")
-          for p in glob.glob(pub_cache + "/**/android/build.gradle*", recursive=True):
-              txt = open(p).read()
-              if "compileSdkVersion 33" in txt or "compileSdk = 33" in txt or "compileSdkVersion 31" in txt:
-                  txt = txt.replace("compileSdkVersion 33", "compileSdkVersion 36").replace("compileSdk = 33", "compileSdk = 36").replace("compileSdkVersion 31", "compileSdkVersion 36")
-                  open(p, "w").write(txt)
-          '
       - name: Build APK
         script: |
-          flutter build apk --debug
+          flutter build apk --release
     artifacts:
-      - build/app/outputs/flutter-apk/app-debug.apk
+      - build/app/outputs/flutter-apk/app-release.apk
