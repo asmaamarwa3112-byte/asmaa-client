@@ -216,7 +216,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                 const SizedBox(height: 8),
                 TextField(controller: landmarkCtrl, style: const TextStyle(color: Colors.black87), decoration: _dec('علامة مميزة بجوارك (مسجد، صيدلية...)', Icons.pin_drop)),
                 const SizedBox(height: 16),
-                ElevatedButton(
+                                ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _brandColor,
                     padding: const EdgeInsets.symmetric(vertical: 14),
@@ -235,14 +235,38 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       if (floorCtrl.text.trim().isNotEmpty) 'دور ${floorCtrl.text.trim()}',
                       if (aptCtrl.text.trim().isNotEmpty) 'شقة ${aptCtrl.text.trim()}',
                       if (landmarkCtrl.text.trim().isNotEmpty) 'بجوار ${landmarkCtrl.text.trim()}',
-  Future<void> _pickImage(ImageSource source) async {
-    try {
-      final picker = ImagePicker();
-      final picked = await picker.pickImage(source: source, imageQuality: 75);
-      if (picked != null && mounted) {
-        setState(() => _attachedImage = File(picked.path));
-      }
-    } catch (_) {}
+                    ];
+                    final newAddr = {
+                      'title': titleCtrl.text.trim().isEmpty ? 'عنوان' : titleCtrl.text.trim(),
+                      'street': streetCtrl.text.trim(),
+                      'building': buildingCtrl.text.trim(),
+                      'floor': floorCtrl.text.trim(),
+                      'apt': aptCtrl.text.trim(),
+                      'landmark': landmarkCtrl.text.trim(),
+                      'fullAddress': parts.join(' - '),
+                    };
+                    final updated = [..._savedAddresses, newAddr];
+                    setState(() {
+                      _savedAddresses = updated;
+                      _selectedAddressIndex = updated.length - 1;
+                    });
+                    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+                    if (uid.isNotEmpty) {
+                      await FirebaseFirestore.instance.collection('clients').doc(uid).set({
+                        'addresses': updated,
+                        'address': newAddr['fullAddress'],
+                      }, SetOptions(merge: true));
+                    }
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                  child: const Text('حفظ العنوان', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _openMap() async {
