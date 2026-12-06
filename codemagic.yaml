@@ -59,18 +59,19 @@ workflows:
               gt = gt.replace("flutter.minSdkVersion", "24")
               gt = gt.replace("flutter.compileSdkVersion", "36")
               gt = gt.replace("flutter.targetSdkVersion", "35")
-              if os.path.exists("android/build.gradle.kts"):
-               with open("android/build.gradle.kts", "r", encoding="utf-8") as f:
-                   bt = f.read()
-                   bt = 'subprojects {\n    fun applySdk() {\n        extensions.findByType<com.android.build.gradle.BaseExtension>()?.compileSdkVersion(36)\n    }\n    if (state.executed) applySdk() else afterEvaluate { applySdk() }\n}\n' + bt  
-               with open("android/build.gradle.kts", "w", encoding="utf-8") as f:
-                   f.write(bt)
               gt = re.sub(r'namespace\s*=\s*"[^"]*"', 'namespace = "com.asmaa.client"', gt)
               gt = re.sub(r'applicationId\s*=\s*"[^"]*"', 'applicationId = "com.asmaa.client"', gt)
               if "google-services" not in gt:
                   gt = gt.replace("plugins {", "plugins {\n    id(\"com.google.gms.google-services\")", 1)
               with open("android/app/build.gradle.kts", "w", encoding="utf-8") as f:
                   f.write(gt)
+
+          if os.path.exists("android/build.gradle.kts"):
+              with open("android/build.gradle.kts", "r", encoding="utf-8") as f:
+                  bt = f.read()
+              bt = 'subprojects {\n    fun applySdk() {\n        extensions.findByType<com.android.build.gradle.BaseExtension>()?.compileSdkVersion(36)\n    }\n    if (state.executed) applySdk() else afterEvaluate { applySdk() }\n}\n' + bt
+              with open("android/build.gradle.kts", "w", encoding="utf-8") as f:
+                  f.write(bt)
           EOF
       - name: Build APK
         script: |
@@ -78,3 +79,4 @@ workflows:
           cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Asmaa_Client.apk
     artifacts:
       - build/app/outputs/flutter-apk/Asmaa_Client.apk
+      
