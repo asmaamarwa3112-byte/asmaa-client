@@ -5,8 +5,10 @@ import 'utils/client_helpers.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
-  await ClientHelpers.initSoundSettings();
+  try {
+    await Firebase.initializeApp();
+    await ClientHelpers.initSoundSettings();
+  } catch (_) {}
   runApp(const AsmaaClientApp());
 }
 
