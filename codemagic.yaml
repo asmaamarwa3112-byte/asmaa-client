@@ -12,7 +12,7 @@ workflows:
           rm -rf lib && mv lib_bkp lib
           cp google-services.json android/app/google-services.json || true
           flutter pub get
-          dart run flutter_launcher_icons
+          dart run flutter_launcher_icons || true
       - name: Configure Android App Name, ID & Firebase
         script: |
           python3 -c '
