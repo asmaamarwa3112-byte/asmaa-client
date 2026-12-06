@@ -6,23 +6,15 @@ import 'utils/client_helpers.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  try {
     await Firebase.initializeApp(
       options: const FirebaseOptions(
-        apiKey: 'انسخ_هنا_قيمة_current_key_من_سطر_37',
-        appId: 'انسخ_هنا_قيمة_mobilesdk_app_id_من_سطر_29',
+        apiKey: 'AIzaSyAd355QEf_krkJFE4I8LMCGGMAx46dJXDo',
+        appId: '1:234683605477:android:eda18bfab6b2f599d5cf0c',
         messagingSenderId: '234683605477',
         projectId: 'asmaaelmostafa-83880',
         storageBucket: 'asmaaelmostafa-83880.firebasestorage.app',
       ),
     );
-    await ClientHelpers.initSoundSettings();
-  } catch (_) {}
-  runApp(const AsmaaClientApp());
-    }
-    
     await ClientHelpers.initSoundSettings();
   } catch (_) {}
   runApp(const AsmaaClientApp());
