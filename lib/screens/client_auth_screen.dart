@@ -273,26 +273,6 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
         };
         await db.collection('clients').doc(cred.user!.uid).set(data);
         await db.collection('users').doc(cred.user!.uid).set(data, SetOptions(merge: true));
-             final verifiedOk = await _verifyViaWhatsAppOrSms(cred.user!.uid, phone);
-        if (!verifiedOk) {
-          await auth.signOut();
-          if (mounted) setState(() => _isLoading = false);
-          return;
-        }
-      }
-
-      if (_isLoginMode && auth.currentUser != null) {
-        final uDoc = await db.collection('clients').doc(auth.currentUser!.uid).get();
-        if (uDoc.exists && uDoc.data()?['phoneVerified'] == false) {
-          final savedPhone = (uDoc.data()?['phone'] ?? '').toString();
-          final verifiedOk = await _verifyViaWhatsAppOrSms(auth.currentUser!.uid, savedPhone);
-          if (!verifiedOk) {
-            await auth.signOut();
-            if (mounted) setState(() => _isLoading = false);
-            return;
-          }
-        }
-      }
 
       await ClientHelpers.playNotificationSound();
       if (mounted) {
