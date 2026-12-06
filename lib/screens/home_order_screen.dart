@@ -283,28 +283,79 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     );
 
     if (result != null && mounted) {
+      final pLoc = LatLng(result['pickupLat'], result['pickupLng']);
+      final dLoc = LatLng(result['dropLat'], result['dropLng']);
+      final isShipping = _selectedCategory == 'اشحن أي حاجة';
+      double totalKm = ((result['distanceKm'] ?? 0.0) as num).toDouble();
+
+      Map<String, dynamic> cfg = {};
+      try {
+        final snap = await FirebaseFirestore.instance.collection('app_config').doc('master').get();
+        if (snap.exists && snap.data() != null) cfg = snap.data()!;
+      } catch (_) {}
+
+      if (!_isRide && !isShipping) {
+        try {
+          final driversSnap = await FirebaseFirestore.instance
+              .collection('drivers')
+              .where('isOnline', isEqualTo: true)
+              .limit(15)
+              .get();
+          double minDriverToStoreKm = double.infinity;
+          const Distance distCalc = Distance();
+          for (final doc in driversSnap.docs) {
+            final dd = doc.data();
+            final lat = (dd['lat'] ?? dd['latitude']) as num?;
+            final lng = (dd['lng'] ?? dd['longitude']) as num?;
+            if (lat != null && lng != null && lat != 0) {
+              final dKm = distCalc.as(LengthUnit.Kilometer, LatLng(lat.toDouble(), lng.toDouble()), pLoc);
+              if (dKm < minDriverToStoreKm) minDriverToStoreKm = dKm;
+            }
+          }
+          if (minDriverToStoreKm != double.infinity) {
+            totalKm = minDriverToStoreKm + totalKm;
+          }
+        } catch (_) {}
+      }
+
+      double finalPrice = 0;
+      if (isShipping) {
+        final cBase = ((cfg['shipClientBase'] ?? 40.0) as num).toDouble();
+        final bKm = ((cfg['shipBaseKm'] ?? 10.0) as num).toDouble();
+        final sKm = ((cfg['shipStepKm'] ?? 3.0) as num).toDouble();
+        final cExt = ((cfg['shipClientExtra'] ?? 10.0) as num).toDouble();
+        final extraUnits = totalKm > bKm ? ((totalKm - bKm) / (sKm > 0 ? sKm : 3.0)).ceil() : 0;
+        finalPrice = cBase + (extraUnits * cExt);
+      } else if (_isRide) {
+        final cBase = ((cfg['rideClientBase'] ?? 25.0) as num).toDouble();
+        final bKm = ((cfg['rideBaseKm'] ?? 5.0) as num).toDouble();
+        final cExt = ((cfg['rideClientExtra'] ?? 5.0) as num).toDouble();
+        final extraKm = totalKm > bKm ? (totalKm - bKm).ceil() : 0;
+        finalPrice = cBase + (extraKm * cExt);
+      } else {
+        final cBase = ((cfg['normalClientBase'] ?? 40.0) as num).toDouble();
+        final bKm = ((cfg['normalBaseKm'] ?? 5.0) as num).toDouble();
+        final cExt = ((cfg['normalClientExtra'] ?? 3.0) as num).toDouble();
+        final extraKm = totalKm > bKm ? (totalKm - bKm).ceil() : 0;
+        finalPrice = cBase + (extraKm * cExt);
+      }
+
+      if (!mounted) return;
       setState(() {
-        _pickupLoc = LatLng(result['pickupLat'], result['pickupLng']);
-        _dropoffLoc = LatLng(result['dropLat'], result['dropLng']);
+        _pickupLoc = pLoc;
+        _dropoffLoc = dLoc;
         _pickupAddress = result['pickupAddress'] ?? _pickupAddress;
         _dropoffAddress = result['dropAddress'] ?? _dropoffAddress;
-        _distanceKm = ((result['distanceKm'] ?? 0.0) as num).toDouble();
+        _distanceKm = double.parse(totalKm.toStringAsFixed(2));
         _durationMinutes = ((result['durationMinutes'] ?? 0.0) as num).toDouble();
-        _approvedPrice = ((result['estimatedPrice'] ?? 0.0) as num).toDouble();
-        if (_approvedPrice <= 0) {
-          _approvedPrice = ClientHelpers.calculateDeliveryFee(
-          _distanceKm,
-            isRide: _isRide,
-            vehicleType: _selectedVehicleType,
-            durationMinutes: _durationMinutes,
-          );
-        }
+        _approvedPrice = finalPrice;
         if (result['vehicleType'] != null) {
           _selectedVehicleType = result['vehicleType'].toString();
         }
         _isMapPicked = true;
       });
     }
+    
   }
 
   void _goToCartScreen() {
