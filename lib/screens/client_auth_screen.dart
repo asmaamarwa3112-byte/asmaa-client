@@ -350,6 +350,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                     }
                 ),
               ),
+             },       
               const SizedBox(height: 14),
               TextField(
                 controller: codeCtrl,
