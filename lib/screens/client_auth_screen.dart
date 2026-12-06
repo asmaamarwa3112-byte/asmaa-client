@@ -283,8 +283,9 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
       if (e.code == 'email-already-in-use') msg = 'هذا الحساب مسجل بالفعل، اضغط تسجيل الدخول';
       if (e.code == 'weak-password') msg = 'كلمة المرور ضعيفة (6 أحرف على الأقل)';
       _showSnack(msg, isError: true);
-    } catch (_) {
-      _showSnack('تعذر الاتصال، حاول مرة أخرى', isError: true);
+        } catch (e) {
+      _showSnack('خطأ: $e', isError: true);
+      
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
