@@ -348,9 +348,9 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                     if (!await launchUrl(waUri, mode: LaunchMode.externalApplication)) {
                       await launchUrl(waUri, mode: LaunchMode.platformDefault);
                     }
+                    },
                 ),
-              ),
-             },       
+              ),     
               const SizedBox(height: 14),
               TextField(
                 controller: codeCtrl,
