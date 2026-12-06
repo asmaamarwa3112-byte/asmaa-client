@@ -344,7 +344,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                   onPressed: () async {
                                         final intlPhone = cleanPhone.startsWith('0') ? '2$cleanPhone' : cleanPhone;
                     final msg = Uri.encodeComponent('كود التفعيل الخاص بي في تطبيق أسماء المصطفى ($intlPhone) هو: $otpCode');
-                    final waUri = Uri.https(whatsapp.com', '/send', {'text': 'كود التفعيل الخاص بي في تطبيق أسماء المصطفى ($intlPhone) هو: $otpCode'});
+                    final waUri = Uri.https('whatsapp.com', '/send', {'text': 'كود التفعيل الخاص بي في تطبيق أسماء المصطفى ($intlPhone) هو: $otpCode'});
                     if (!await launchUrl(waUri, mode: LaunchMode.externalApplication)) {
                       await launchUrl(waUri, mode: LaunchMode.platformDefault);
                     }
