@@ -20,7 +20,7 @@ workflows:
           manifest = "android/app/src/main/AndroidManifest.xml"
           with open(manifest, "r", encoding="utf-8") as f:
               text = f.read()
-          text = text.replace('android:label="client"', 'android:label="عميل أسماء المصطفى"', 1)
+          text = re.sub(r'android:label="[^"]*"', 'android:label="عميل أسماء المصطفى"', text, count=1)
           perms = """
           <uses-permission android:name="android.permission.INTERNET"/>
           <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -57,9 +57,8 @@ workflows:
               with open("android/app/build.gradle.kts", "r", encoding="utf-8") as f:
                   gt = f.read()
               gt = gt.replace("flutter.minSdkVersion", "24")
-                          gt = gt.replace("flutter.compileSdkVersion", "36")
+              gt = gt.replace("flutter.compileSdkVersion", "36")
               gt = gt.replace("flutter.targetSdkVersion", "35")
-              
               gt = re.sub(r'namespace\s*=\s*"[^"]*"', 'namespace = "com.asmaa.client"', gt)
               gt = re.sub(r'applicationId\s*=\s*"[^"]*"', 'applicationId = "com.asmaa.client"', gt)
               if "google-services" not in gt:
@@ -73,4 +72,3 @@ workflows:
           cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Asmaa_Client.apk
     artifacts:
       - build/app/outputs/flutter-apk/Asmaa_Client.apk
-      
