@@ -62,7 +62,7 @@ workflows:
               if os.path.exists("android/build.gradle.kts"):
                with open("android/build.gradle.kts", "r", encoding="utf-8") as f:
                    bt = f.read()
-               bt += '\nsubprojects {\n    afterEvaluate {\n        extensions.findByType<com.android.build.gradle.BaseExtension>()?.compileSdkVersion(36)\n    }\n}\n'
+                   bt = 'subprojects {\n    fun applySdk() {\n        extensions.findByType<com.android.build.gradle.BaseExtension>()?.compileSdkVersion(36)\n    }\n    if (state.executed) applySdk() else afterEvaluate { applySdk() }\n}\n' + bt  
                with open("android/build.gradle.kts", "w", encoding="utf-8") as f:
                    f.write(bt)
               gt = re.sub(r'namespace\s*=\s*"[^"]*"', 'namespace = "com.asmaa.client"', gt)
