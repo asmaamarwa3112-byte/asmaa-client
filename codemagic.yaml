@@ -15,12 +15,12 @@ workflows:
           dart run flutter_launcher_icons || true
       - name: Configure Android App Name, ID & Firebase
         script: |
-          python3 -c '
+          python3 - << 'EOF'
           import os, re
           manifest = "android/app/src/main/AndroidManifest.xml"
           with open(manifest, "r", encoding="utf-8") as f:
               text = f.read()
-          text = re.sub(r"android:label=\"[^\"]*\"", "android:label=\"عميل أسماء المصطفى\"", text, count=1)
+          text = text.replace('android:label="client"', 'android:label="عميل أسماء المصطفى"', 1)
           perms = """
           <uses-permission android:name="android.permission.INTERNET"/>
           <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -57,15 +57,17 @@ workflows:
               with open("android/app/build.gradle.kts", "r", encoding="utf-8") as f:
                   gt = f.read()
               gt = gt.replace("flutter.minSdkVersion", "24")
-              gt = re.sub(r"namespace\s*=\s*\"[^\"]*\"", "namespace = \"com.asmaa.client\"", gt)
-              gt = re.sub(r"applicationId\s*=\s*\"[^\"]*\"", "applicationId = \"com.asmaa.client\"", gt)
+              gt = re.sub(r'namespace\s*=\s*"[^"]*"', 'namespace = "com.asmaa.client"', gt)
+              gt = re.sub(r'applicationId\s*=\s*"[^"]*"', 'applicationId = "com.asmaa.client"', gt)
               if "google-services" not in gt:
                   gt = gt.replace("plugins {", "plugins {\n    id(\"com.google.gms.google-services\")", 1)
               with open("android/app/build.gradle.kts", "w", encoding="utf-8") as f:
                   f.write(gt)
-          '
+          EOF
       - name: Build APK
         script: |
           flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Asmaa_Client.apk
     artifacts:
-      - build/app/outputs/flutter-apk/app-release.apk
+      - build/app/outputs/flutter-apk/Asmaa_Client.apk
+      
