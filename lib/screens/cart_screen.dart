@@ -168,6 +168,7 @@ class _CartScreenState extends State<CartScreen> {
             if (widget.isRide || widget.category == 'اشحن أي حاجة') {
         final vType = (d['vehicleType'] ?? 'bike').toString();
         if (widget.isRide && vType != widget.vehicleType) continue;
+        if (widget.category == 'مشوار بنوتة' && (d['gender'] ?? 'male').toString() != 'female') continue;
         final distToClient = ClientHelpers.calculateApproxRoadDistanceKm(capLoc, widget.pickupLoc);
         if (distToClient <= 5.0) return doc.id;
       } else {
@@ -242,6 +243,7 @@ class _CartScreenState extends State<CartScreen> {
         'apt': addr['apt'] ?? '',
         'landmark': addr['landmark'] ?? '',
         'category': widget.category,
+        'femaleOnly': widget.category == 'مشوار بنوتة',
         'storeId': widget.storeId,
         'storeName': widget.storeName,
         'orderType': widget.isRide ? 'ride' : (widget.category == 'اشحن أي حاجة' ? 'shipping' : 'normal'),
