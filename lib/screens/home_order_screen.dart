@@ -319,14 +319,22 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       }
 
       double finalPrice = 0;
-      if (isShipping) {
-        final cBase = ((cfg['shipClientBase'] ?? 40.0) as num).toDouble();
-        final bKm = ((cfg['shipBaseKm'] ?? 10.0) as num).toDouble();
-        final sKm = ((cfg['shipStepKm'] ?? 3.0) as num).toDouble();
-        final cExt = ((cfg['shipClientExtra'] ?? 10.0) as num).toDouble();
-        final extraUnits = totalKm > bKm ? ((totalKm - bKm) / (sKm > 0 ? sKm : 3.0)).ceil() : 0;
-        finalPrice = cBase + (extraUnits * cExt);
-      } else if (_isRide) {
+            if (isShipping) {
+        if (_selectedVehicleType == 'tricycle') {
+          final triPrice = ((cfg['tricycleKmPrice'] ?? 12.0) as num).toDouble();
+          finalPrice = (totalKm < 2 ? 2 : totalKm) * triPrice;
+        } else if (_selectedVehicleType == 'truck') {
+          final trkPrice = ((cfg['truckKmPrice'] ?? 20.0) as num).toDouble();
+          finalPrice = (totalKm < 2 ? 2 : totalKm) * trkPrice;
+        } else {
+          final cBase = ((cfg['shipClientBase'] ?? 40.0) as num).toDouble();
+          final bKm = ((cfg['shipBaseKm'] ?? 10.0) as num).toDouble();
+          final sKm = ((cfg['shipStepKm'] ?? 3.0) as num).toDouble();
+          final cExt = ((cfg['shipClientExtra'] ?? 10.0) as num).toDouble();
+          final extraUnits = totalKm > bKm ? ((totalKm - bKm) / (sKm <= 0 ? 1 : sKm)).ceil() : 0;
+          finalPrice = cBase + (extraUnits * cExt);
+        }
+              
         final cBase = ((cfg['rideClientBase'] ?? 25.0) as num).toDouble();
         final bKm = ((cfg['rideBaseKm'] ?? 5.0) as num).toDouble();
         final cExt = ((cfg['rideClientExtra'] ?? 5.0) as num).toDouble();
@@ -466,7 +474,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         final zone = (d['zone'] ?? '').toString();
                         if (d['isActive'] == false) return false;
                         if (!_matchesCategory(cat, categoryTitle)) return false;
-                        if (_detectedZone.isNotEmpty && zone.isNotEmpty && zone != _detectedZone) return false;
                         return true;
                       }).toList();
 
@@ -516,19 +523,25 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                     ],
                                   ),
                                   trailing: const Icon(Icons.arrow_forward_ios, size: 15, color: _brandColor),
-                                  onTap: () {
-                                    Navigator.pop(ctx);
-                                    setState(() {
-                                      _resetRouteState();
-                                      _selectedStoreId = doc.id;
-                                      _selectedStoreName = name;
-                                      if (lat != null && lng != null) {
-                                        _pickupLoc = LatLng(lat.toDouble(), lng.toDouble());
-                                        _pickupAddress = name;
-                                      }
-                                    });
-                                    _openMap();
-                                  },
+                                                                          onTap: () {
+                                          Navigator.pop(ctx);
+                                          final menuList = (d['menu'] as List?) ?? [];
+                                          setState(() {
+                                            _resetRouteState();
+                                            _selectedStoreId = doc.id;
+                                            _selectedStoreName = name;
+                                            if (lat != null && lng != null) {
+                                              _pickupLoc = LatLng(lat.toDouble(), lng.toDouble());
+                                              _pickupAddress = name;
+                                            }
+                                          });
+                                          if (menuList.isNotEmpty) {
+                                            _showStoreMenuPicker(name, menuList);
+                                          } else {
+                                            _openMap();
+                                          }
+                                        },
+                                  
                                 ),
                               );
                             }),
@@ -543,7 +556,63 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         ),
       ),
     );
+  }  void _showStoreMenuPicker(String storeName, List<dynamic> menuList) {
+    final selectedItems = <String>[];
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheet) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('منيو وأسعار: $storeName', style: const TextStyle(color: _brandColor, fontWeight: FontWeight.bold, fontSize: 16)),
+                const SizedBox(height: 8),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: menuList.length,
+                    itemBuilder: (_, i) {
+                      final m = menuList[i] as Map<String, dynamic>;
+                      final label = '${m['name']} (${m['price']} ج)';
+                      final checked = selectedItems.contains(label);
+                      return CheckboxListTile(
+                        activeColor: _brandColor,
+                        title: Text(m['name'].toString(), style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text('${m['price']} جنيه', style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
+                        value: checked,
+                        onChanged: (v) => setSheet(() => v == true ? selectedItems.add(label) : selectedItems.remove(label)),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: _brandColor, foregroundColor: Colors.white),
+                    onPressed: () {
+                      if (selectedItems.isNotEmpty) {
+                        _detailsCtrl.text = selectedItems.join(' + ');
+                      }
+                      Navigator.pop(ctx);
+                      _openMap();
+                    },
+                    child: const Text('تأكيد الأصناف وتحديد موقع التوصيل', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
+  
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -732,30 +801,38 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   ),
                 ),
               ],
-              if (_isRide) ...[
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: _selectedVehicleType == 'bike' ? _brandColor : Colors.white, foregroundColor: _selectedVehicleType == 'bike' ? Colors.white : Colors.black87, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                        onPressed: () => setState(() => _selectedVehicleType = 'bike'),
-                        icon: const Icon(Icons.motorcycle),
-                        label: const Text('موتوسيكل (من 35 ج)'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: _selectedVehicleType == 'car' ? _brandColor : Colors.white, foregroundColor: _selectedVehicleType == 'car' ? Colors.white : Colors.black87, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                        onPressed: () => setState(() => _selectedVehicleType = 'car'),
-                        icon: const Icon(Icons.directions_car),
-                        label: const Text('سيارة (من 70 ج)'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                              if (_isRide || _selectedCategory == 'اشحن أي حاجة') ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: (_isRide
+                            ? [
+                                {'id': 'bike', 'label': 'موتوسيكل', 'icon': Icons.motorcycle},
+                                {'id': 'car', 'label': 'سيارة ملاكي', 'icon': Icons.directions_car},
+                              ]
+                            : [
+                                {'id': 'bicycle', 'label': 'عجلة', 'icon': Icons.pedal_bike},
+                                {'id': 'bike', 'label': 'موتوسيكل', 'icon': Icons.motorcycle},
+                                {'id': 'tricycle', 'label': 'تروسيكل', 'icon': Icons.electric_rickshaw},
+                                {'id': 'truck', 'label': 'ربع نقل / نقل', 'icon': Icons.local_shipping},
+                              ])
+                        .map((v) {
+                      final sel = _selectedVehicleType == v['id'];
+                      return ChoiceChip(
+                        avatar: Icon(v['icon'] as IconData, size: 16, color: sel ? Colors.white : _brandColor),
+                        label: Text(v['label'] as String, style: TextStyle(color: sel ? Colors.white : Colors.black87, fontWeight: FontWeight.bold, fontSize: 12)),
+                        selected: sel,
+                        selectedColor: _brandColor,
+                        onSelected: (_) => setState(() {
+                          _selectedVehicleType = v['id'] as String;
+                          _resetRouteState();
+                        }),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              
               const SizedBox(height: 12),
               InkWell(
                 onTap: _openMap,
