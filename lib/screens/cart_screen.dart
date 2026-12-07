@@ -169,7 +169,7 @@ class _CartScreenState extends State<CartScreen> {
         if (widget.isRide && vType != widget.vehicleType) continue;
         if (widget.category == 'مشوار بنوتة' && (d['gender'] ?? 'male').toString() != 'female') continue;
         final distToClient = ClientHelpers.calculateApproxRoadDistanceKm(capLoc, widget.pickupLoc);
-        if (distToClient <= 5.0) return doc.id;
+        if (distToClient <= 15.0) return doc.id;
       } else {
 
         final capZone = (d['zone'] ?? '').toString();
