@@ -157,8 +157,7 @@ class _CartScreenState extends State<CartScreen> {
 
     for (final doc in snap.docs) {
       final d = doc.data();
-      final debt = (d['debtBalance'] ?? d['debt'] ?? 0).toDouble();
-      if (debt >= 100.0) continue;
+      
 
       final lat = (d['lat'] ?? d['latitude']) as num?;
       final lng = (d['lng'] ?? d['longitude']) as num?;
