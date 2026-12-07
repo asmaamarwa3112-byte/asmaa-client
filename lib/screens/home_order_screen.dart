@@ -61,9 +61,12 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     {'title': 'صيدليات', 'sub': 'أدوية وروشتات', 'badge': '', 'icon': Icons.local_pharmacy},
     {'title': 'اشحن أي حاجة', 'sub': 'طرد أو شحنة', 'badge': 'سريع', 'icon': Icons.local_shipping},
     {'title': 'وصلني مشوار', 'sub': 'موتوسيكل أو سيارة', 'badge': 'جديد', 'icon': Icons.directions_car},
+ {'title': 'مشوار بنوتة', 'sub': 'كابتن بنوتة فقط 👩🏻', 'badge': 'للفتيات', 'icon': Icons.face_3},
+    
   ];
 
-  bool get _isRide => _selectedCategory == 'وصلني مشوار';
+  bool get _isRide => _selectedCategory == 'وصلني مشوار' || _selectedCategory == 'مشوار بنوتة';
+  
 
   @override
   void initState() {
