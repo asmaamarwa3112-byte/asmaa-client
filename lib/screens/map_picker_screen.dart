@@ -54,7 +54,8 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
   List<LatLng> _routePoints = [];
   bool _isCalculating = false;
   Timer? _geocodeDebounce;
-
+  final TextEditingController _searchCtrl = TextEditingController();
+  
   bool get _isRide => widget.isRideCategory || widget.isRideService;
 
   @override
@@ -249,7 +250,29 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
         return 'https://$arcgis/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
     }
   }
-
+  Future<void> _searchAddressOnMap() async {
+    final q = _searchCtrl.text.trim();
+    if (q.isEmpty) return;
+    FocusScope.of(context).unfocus();
+    try {
+      final uri = Uri.parse('https://openstreetmap.org{Uri.encodeComponent('$q مصر')}');
+      final res = await http.get(uri, headers: {'User-Agent': 'AsmaaClientApp/1.0'});
+      if (res.statusCode == 200) {
+        final list = jsonDecode(res.body) as List;
+        if (list.isNotEmpty) {
+          final lat = double.parse(list[0]['lat'].toString());
+          final lon = double.parse(list[0]['lon'].toString());
+          final target = LatLng(lat, lon);
+          setState(() => _currentCenter = target);
+          _mapController.move(target, 16.0);
+          _reverseGeocode(target);
+        } else if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم يتم العثور على العنوان، جرب كتابة اسم الحي أو الشارع بشكل أوضح')));
+        }
+      }
+    } catch (_) {}
+  }
+  
   @override
   Widget build(BuildContext context) {
     return Directionality(
@@ -352,15 +375,45 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                   ),
                 ),
               ),
-            Positioned(
-              top: 16,
-              right: 16,
-              child: FloatingActionButton.small(
-                backgroundColor: Colors.white,
-                onPressed: _initUserLocation,
-                child: const Icon(Icons.my_location, color: Color(0xFF8E1C58)),
+                          Positioned(
+                top: 12,
+                left: 12,
+                right: 12,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 8)],
+                      ),
+                      child: TextField(
+                        controller: _searchCtrl,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: (_) => _searchAddressOnMap(),
+                        decoration: InputDecoration(
+                          hintText: 'اكتب اسم الشارع أو المنطقة (مثلاً: شارع 9 المقطم)...',
+                          hintStyle: const TextStyle(fontSize: 12, color: Colors.black54),
+                          border: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          suffixIcon: IconButton(
+                            icon: const Icon(Icons.search, color: Color(0xFF8E1C58)),
+                            onPressed: _searchAddressOnMap,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    FloatingActionButton.small(
+                      backgroundColor: Colors.white,
+                      onPressed: _initUserLocation,
+                      child: const Icon(Icons.my_location, color: Color(0xFF8E1C58)),
+                    ),
+                  ],
+                ),
               ),
-            ),
+            
             Positioned(
               bottom: 0,
               left: 0,
