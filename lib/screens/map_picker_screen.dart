@@ -255,7 +255,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     if (q.isEmpty) return;
     FocusScope.of(context).unfocus();
     try {
-      final uri = Uri.parse('https://openstreetmap.org{Uri.encodeComponent('$q مصر')}');
+            final uri = Uri.https('nominatim.openstreetmap.org', '/search', {'format': 'json', 'countrycodes': 'eg', 'limit': '1', 'q': '$q مصر'});
       final res = await http.get(uri, headers: {'User-Agent': 'AsmaaClientApp/1.0'});
       if (res.statusCode == 200) {
         final list = jsonDecode(res.body) as List;
