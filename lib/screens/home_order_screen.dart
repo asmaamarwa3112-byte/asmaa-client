@@ -743,13 +743,28 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               const SizedBox(height: 14),
               const Text('اختر القسم أو الخدمة', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black87)),
               const SizedBox(height: 10),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _categories.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 2.15, crossAxisSpacing: 10, mainAxisSpacing: 10),
-                itemBuilder: (ctx, i) {
-                  final cat = _categories[i];
+                          StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance.collection('app_categories').snapshots(),
+              builder: (context, catSnap) {
+                final dynamicCats = (catSnap.data?.docs ?? []).map((doc) {
+                  final d = doc.data() as Map<String, dynamic>;
+                  return {
+                    'title': (d['name'] ?? d['title'] ?? '').toString(),
+                    'sub': (d['subtitle'] ?? d['sub'] ?? 'اطلب الآن').toString(),
+                    'badge': (d['badge'] ?? '').toString(),
+                    'icon': Icons.category,
+                    'color': _brandColor,
+                  };
+                }).where((c) => (c['title'] as String).isNotEmpty).toList();
+                final allCategories = [..._categories, ...dynamicCats];
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: allCategories.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: 2.35),
+                  itemBuilder: (ctx, i) {
+                    final cat = allCategories[i];
+
                   final title = cat['title'].toString();
                   final badge = cat['badge'].toString();
                   final selected = _selectedCategory == title;
@@ -788,7 +803,10 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     ),
                   );
                 },
-              ),
+              ), 
+            },
+          ),
+              
               if (_selectedStoreName != null) ...[
                 const SizedBox(height: 10),
                 Container(
