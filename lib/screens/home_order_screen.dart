@@ -803,7 +803,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     ),
                   );
                 },
-              ), 
+              );
             },
           ),
               
