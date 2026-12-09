@@ -1,4 +1,4 @@
-name: Build Asmaa Driver APK & AAB
+name: Build Asmaa Client APK & AAB
 
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
         run: |
           mkdir -p /tmp/bkp
           cp -r * /tmp/bkp/
-          flutter create --platforms=android --org com.asmaa --project-name driver .
+          flutter create --platforms=android --org com.asmaa --project-name client .
           cp -rf /tmp/bkp/* .
           cp google-services.json android/app/google-services.json || true
           flutter pub get
@@ -36,7 +36,7 @@ jobs:
           manifest = "android/app/src/main/AndroidManifest.xml"
           with open(manifest, "r", encoding="utf-8") as f:
               text = f.read()
-          text = re.sub(r'android:label="[^"]*"', 'android:label="مندوب أسماء المصطفى"', text, count=1)
+          text = re.sub(r'android:label="[^"]*"', 'android:label="عميل أسماء المصطفى"', text, count=1)
           perms = """
           <uses-permission android:name="android.permission.INTERNET"/>
           <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -65,6 +65,10 @@ jobs:
           with open(manifest, "w", encoding="utf-8") as f:
               f.write(text)
 
+          if os.path.exists("android/gradle.properties"):
+              with open("android/gradle.properties", "a", encoding="utf-8") as f:
+                  f.write("\nflutter.compileSdkVersion=36\nflutter.targetSdkVersion=35\nflutter.minSdkVersion=24\n")
+
           if os.path.exists("android/settings.gradle.kts"):
               with open("android/settings.gradle.kts", "r", encoding="utf-8") as f:
                   st = f.read()
@@ -73,21 +77,14 @@ jobs:
                   with open("android/settings.gradle.kts", "w", encoding="utf-8") as f:
                       f.write(st)
 
-          if os.path.exists("android/build.gradle.kts"):
-              with open("android/build.gradle.kts", "r", encoding="utf-8") as f:
-                  root_gt = f.read()
-              root_gt += '\nsubprojects { afterEvaluate { if (plugins.hasPlugin("com.android.library")) { extensions.configure<com.android.build.gradle.LibraryExtension> { compileSdk = 36 } } } }\n'
-              with open("android/build.gradle.kts", "w", encoding="utf-8") as f:
-                  f.write(root_gt)
-
           if os.path.exists("android/app/build.gradle.kts"):
               with open("android/app/build.gradle.kts", "r", encoding="utf-8") as f:
                   gt = f.read()
               gt = gt.replace("flutter.minSdkVersion", "24")
               gt = gt.replace("flutter.compileSdkVersion", "36")
               gt = gt.replace("flutter.targetSdkVersion", "35")
-              gt = re.sub(r'namespace\s*=\s*"[^"]*"', 'namespace = "com.asmaa.driver"', gt)
-              gt = re.sub(r'applicationId\s*=\s*"[^"]*"', 'applicationId = "com.asmaa.driver"', gt)
+              gt = re.sub(r'namespace\s*=\s*"[^"]*"', 'namespace = "com.asmaa.client"', gt)
+              gt = re.sub(r'applicationId\s*=\s*"[^"]*"', 'applicationId = "com.asmaa.client"', gt)
               if "google-services" not in gt:
                   gt = gt.replace('plugins {', 'plugins {\n    id("com.google.gms.google-services")', 1)
               gt = gt.replace("android {", "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }", 1)
@@ -99,12 +96,13 @@ jobs:
         run: |
           flutter build apk --release
           flutter build appbundle --release
-          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Asmaa_Driver.apk
-          cp build/app/outputs/bundle/release/app-release.aab build/app/outputs/bundle/release/Asmaa_Driver.aab
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Asmaa_Client.apk
+          cp build/app/outputs/bundle/release/app-release.aab build/app/outputs/bundle/release/Asmaa_Client.aab
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Asmaa_Driver_Releases
+          name: Asmaa_Client_Releases
           path: |
-            build/app/outputs/flutter-apk/Asmaa_Driver.apk
-            build/app/outputs/bundle/release/Asmaa_Driver.aab
+            build/app/outputs/flutter-apk/Asmaa_Client.apk
+            build/app/outputs/bundle/release/Asmaa_Client.aab
+            
