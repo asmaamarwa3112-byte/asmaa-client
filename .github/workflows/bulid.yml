@@ -28,6 +28,7 @@ jobs:
           flutter pub get
           rm -rf android/app/src/main/res/mipmap-*
           dart run flutter_launcher_icons || true
+          find ~/.pub-cache -name "build.gradle" -exec sed -i 's/compileSdkVersion 33/compileSdkVersion 36/g; s/compileSdk = 33/compileSdk = 36/g' {} + || true
 
       - name: Configure Android App Name, ID & Firebase
         run: |
@@ -64,10 +65,6 @@ jobs:
           text = text.replace("<application", perms + "\n    <application", 1)
           with open(manifest, "w", encoding="utf-8") as f:
               f.write(text)
-
-          if os.path.exists("android/gradle.properties"):
-              with open("android/gradle.properties", "a", encoding="utf-8") as f:
-                  f.write("\nandroid.suppressUnsupportedCompileSdk=36\n")
 
           if os.path.exists("android/settings.gradle.kts"):
               with open("android/settings.gradle.kts", "r", encoding="utf-8") as f:
