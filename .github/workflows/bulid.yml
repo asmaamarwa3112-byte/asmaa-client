@@ -67,7 +67,7 @@ jobs:
 
           if os.path.exists("android/gradle.properties"):
               with open("android/gradle.properties", "a", encoding="utf-8") as f:
-                  f.write("\nflutter.compileSdkVersion=36\nflutter.targetSdkVersion=35\nflutter.minSdkVersion=24\n")
+                  f.write("\nandroid.suppressUnsupportedCompileSdk=36\n")
 
           if os.path.exists("android/settings.gradle.kts"):
               with open("android/settings.gradle.kts", "r", encoding="utf-8") as f:
@@ -87,7 +87,7 @@ jobs:
               gt = re.sub(r'applicationId\s*=\s*"[^"]*"', 'applicationId = "com.asmaa.client"', gt)
               if "google-services" not in gt:
                   gt = gt.replace('plugins {', 'plugins {\n    id("com.google.gms.google-services")', 1)
-              gt = gt.replace("android {", "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }", 1)
+              gt = gt.replace("android {", "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n    packaging {\n        resources.excludes.add(\"META-INF/*\")\n    }", 1)
               with open("android/app/build.gradle.kts", "w", encoding="utf-8") as f:
                   f.write(gt)
           EOF
@@ -105,4 +105,3 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/Asmaa_Client.apk
             build/app/outputs/bundle/release/Asmaa_Client.aab
-            
