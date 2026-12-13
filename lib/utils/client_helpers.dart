@@ -219,7 +219,7 @@ class ClientHelpers {
       if (captainLocation != null) waypoints.add(captainLocation);
       waypoints.add(firstDestination);
       waypoints.add(lastDestination);
-              final coordsString = waypoints.map((p) => '${p.longitude},${p.latitude}').join(';');
+            final coordsString = waypoints.map((dynamic p) => '${p.longitude},${p.latitude}').join(';');
             final url = Uri.https(
         'routing.openstreetmap.de',
         '/routed-car/route/v1/driving/$coordsString',
