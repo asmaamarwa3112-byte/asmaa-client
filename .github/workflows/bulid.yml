@@ -85,7 +85,9 @@ jobs:
               if "google-services" not in gt:
                   gt = gt.replace('plugins {', 'plugins {\n    id("com.google.gms.google-services")', 1)
               gt = gt.replace("android {", "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n    packaging {\n        resources.excludes.add(\"META-INF/*\")\n    }", 1)
-              with open("android/app/build.gradle.kts", "w", encoding="utf-8") as f:
+               gt = gt.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n")
+             gt = gt + '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
+           with open("android/app/build.gradle.kts", "w", encoding="utf-8") as f:
                   f.write(gt)
           EOF
 
