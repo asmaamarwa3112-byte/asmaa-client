@@ -3,7 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'client_helpers.dart';
+import 'utils/client_helpers.dart';
 import 'main.dart';
 
 class B2BLoginScreen extends StatefulWidget {
