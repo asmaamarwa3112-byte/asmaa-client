@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'client_b2b.dart';
 import 'client_helpers.dart';
-import 'client_home.dart';
+import 'utils/client_helpers.dart';
 
 const Color kClientPrimary = Color(0xFF880E4F);
 
