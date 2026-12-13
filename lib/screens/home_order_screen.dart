@@ -6,8 +6,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'utils/client_helpers.dart';
-import 'main.dart';
+import '../utils/client_helpers.dart';
+import '../main.dart';
 
 class ClientMainShell extends StatefulWidget {
   final String clientId;
