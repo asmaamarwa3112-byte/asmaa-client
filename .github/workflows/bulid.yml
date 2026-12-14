@@ -26,8 +26,8 @@ jobs:
           cp -rf /tmp/bkp/* .
           cp google-services.json android/app/google-services.json || true
           flutter pub get
-           - name: Generate App Launcher Icons
-             run: dart run flutter_launcher_icons
+                 - name: Generate App Launcher Icons
+        run: dart run flutter_launcher_icons
 
           dart run flutter_launcher_icons || true
           find ~/.pub-cache -name "build.gradle" -exec sed -i 's/compileSdkVersion 33/compileSdkVersion 36/g; s/compileSdk = 33/compileSdk = 36/g' {} + || true
