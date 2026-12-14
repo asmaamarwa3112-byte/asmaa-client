@@ -46,21 +46,15 @@ class ClientHelpers {
     return (1000 + rnd.nextInt(9000)).toString();
   }
 
-    static double calculateDeliveryFee(
-    double distanceKm, {
-    bool isRide = false,
-    String vehicleType = 'bike',
-    Map<String, dynamic>? config,
-  }) {
-    double base = isRide ? (vehicleType == 'car' ? 12.0 : 8.0) : 15.0;
-    double perKm = isRide ? (vehicleType == 'car' ? 5.0 : 3.0) : 3.5;
-    final extraKm = distanceKm > 3 ? (distanceKm - 3) : 0.0;
-    return base + (extraKm * perKm);
+  static double calculateApproxRoadDistanceKm(LatLng a, LatLng b) {
+    final meters = Geolocator.distanceBetween(a.latitude, a.longitude, b.latitude, b.longitude);
+    return (meters / 1000.0) * 1.25;
   }
 
-    static Future<Map<String, dynamic>> calculateFullTripRoute({
+  static Future<Map<String, dynamic>> calculateFullTripRoute({
     LatLng? captainLocation,
     LatLng? pickupLocation,
+    LatLng? firstDestination,
     LatLng? dropoffLocation,
     List<LatLng>? stopLocations,
     List<LatLng>? points,
@@ -70,6 +64,7 @@ class ClientHelpers {
       pts.addAll(points);
     } else {
       if (pickupLocation != null) pts.add(pickupLocation);
+      if (firstDestination != null) pts.add(firstDestination);
       if (stopLocations != null) pts.addAll(stopLocations);
       if (dropoffLocation != null) pts.add(dropoffLocation);
     }
@@ -84,16 +79,16 @@ class ClientHelpers {
     };
   }
 
-  static double calculateDeliveryFee([
-    dynamic distanceArg,
-    dynamic arg2,
-    dynamic arg3,
-    dynamic arg4,
-    dynamic arg5,
-  ]) {
-    final double km = (distanceArg is num) ? distanceArg.toDouble() : 3.0;
-    final extraKm = km > 3 ? (km - 3) : 0.0;
-    return 15.0 + (extraKm * 3.5);
+  static double calculateDeliveryFee(
+    double distanceKm, {
+    bool isRide = false,
+    String vehicleType = 'bike',
+    Map<String, dynamic>? config,
+  }) {
+    double base = isRide ? (vehicleType == 'car' ? 12.0 : 8.0) : 15.0;
+    double perKm = isRide ? (vehicleType == 'car' ? 5.0 : 3.0) : 3.5;
+    final extraKm = distanceKm > 3 ? (distanceKm - 3) : 0.0;
+    return base + (extraKm * perKm);
   }
 
   static Future<void> openWhatsApp(String rawPhone, {String message = ''}) async {
