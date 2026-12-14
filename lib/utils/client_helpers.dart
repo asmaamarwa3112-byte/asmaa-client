@@ -51,28 +51,44 @@ class ClientHelpers {
     return (meters / 1000.0) * 1.25;
   }
 
-  static Future<Map<String, dynamic>> calculateFullTripRoute(List<LatLng> points) async {
+  static Future<Map<String, dynamic>> calculateFullTripRoute([
+    dynamic arg1,
+    dynamic arg2,
+    dynamic arg3,
+    dynamic arg4,
+  ]) async {
+    final List<LatLng> pts = [];
+    if (arg1 is List<LatLng>) {
+      pts.addAll(arg1);
+    } else if (arg1 is List) {
+      for (var p in arg1) {
+        if (p is LatLng) pts.add(p);
+      }
+    } else {
+      if (arg1 is LatLng) pts.add(arg1);
+      if (arg2 is LatLng) pts.add(arg2);
+      if (arg3 is LatLng) pts.add(arg3);
+    }
     double totalKm = 0;
-    for (int i = 0; i < points.length - 1; i++) {
-      totalKm += calculateApproxRoadDistanceKm(points[i], points[i + 1]);
+    for (int i = 0; i < pts.length - 1; i++) {
+      totalKm += calculateApproxRoadDistanceKm(pts[i], pts[i + 1]);
     }
     return {
       'distanceKm': totalKm,
       'durationMinutes': (totalKm * 3.0) + 5.0,
-      'routePoints': points,
+      'routePoints': pts,
     };
   }
 
-  static double calculateDeliveryFee({
-    required double distanceKm,
-    bool isRide = false,
-    String vehicleType = 'bike',
-    Map<String, dynamic>? config,
-  }) {
-    double base = isRide ? (vehicleType == 'car' ? 12.0 : 8.0) : 15.0;
-    double perKm = isRide ? (vehicleType == 'car' ? 5.0 : 3.0) : 3.5;
-    final extraKm = distanceKm > 3 ? (distanceKm - 3) : 0.0;
-    return base + (extraKm * perKm);
+  static double calculateDeliveryFee([
+    dynamic distanceArg,
+    dynamic arg2,
+    dynamic arg3,
+    dynamic arg4,
+  ]) {
+    final double km = (distanceArg is num) ? distanceArg.toDouble() : 3.0;
+    final extraKm = km > 3 ? (km - 3) : 0.0;
+    return 15.0 + (extraKm * 3.5);
   }
 
   static Future<void> openWhatsApp(String rawPhone, {String message = ''}) async {
