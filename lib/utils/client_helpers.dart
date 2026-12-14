@@ -26,7 +26,7 @@ class ClientHelpers {
   }
 
   static Future<void> requestPermissionsOnce() async {
-    await [Permission.location, Permission.notification, Permission.camera].request();
+    await [Permission.location, Permission.notification, Permission.camera, Permission.microphone].request();
   }
 
   static Future<void> playClick() async {
@@ -47,6 +47,29 @@ class ClientHelpers {
   }
 
   static String generatePin4() => (1000 + Random().nextInt(9000)).toString();
+
+  static Future<String> getAddressFromLatLng(LatLng pt) async {
+    try {
+      final uri = Uri.parse(
+        'https://openstreetmap.org{pt.latitude}&lon=${pt.longitude}&accept-language=ar',
+      );
+      final res = await http.get(uri, headers: {'User-Agent': 'AsmaaClientApp/1.0'}).timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        final addr = data['address'] as Map<String, dynamic>?;
+        if (addr != null) {
+          final road = addr['road'] ?? addr['pedestrian'] ?? addr['suburb'] ?? '';
+          final area = addr['neighbourhood'] ?? addr['city_district'] ?? addr['city'] ?? addr['town'] ?? '';
+          final combined = [road, area].where((e) => e.toString().trim().isNotEmpty).join(' - ');
+          if (combined.isNotEmpty) return combined;
+        }
+        if ((data['display_name'] ?? '').toString().isNotEmpty) {
+          return data['display_name'].toString().split(',').take(3).join(' - ');
+        }
+      }
+    } catch (_) {}
+    return 'موقع محدد على الخريطة (${pt.latitude.toStringAsFixed(4)}, ${pt.longitude.toStringAsFixed(4)})';
+  }
 
   static double calculateApproxRoadDistanceKm(LatLng a, LatLng b) {
     final meters = Geolocator.distanceBetween(a.latitude, a.longitude, b.latitude, b.longitude);
