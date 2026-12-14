@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:math';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -14,14 +17,16 @@ class ClientHelpers {
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
     const initSettings = InitializationSettings(android: androidInit);
     await _notif.initialize(initSettings);
+    try {
+      await FirebaseMessaging.instance.requestPermission();
+      FirebaseMessaging.onMessage.listen((msg) {
+        playAlert();
+      });
+    } catch (_) {}
   }
 
   static Future<void> requestPermissionsOnce() async {
-    await [
-      Permission.location,
-      Permission.notification,
-      Permission.camera,
-    ].request();
+    await [Permission.location, Permission.notification, Permission.camera].request();
   }
 
   static Future<void> playClick() async {
@@ -41,14 +46,11 @@ class ClientHelpers {
     } catch (_) {}
   }
 
-  static String generatePin4() {
-    final rnd = Random();
-    return (1000 + rnd.nextInt(9000)).toString();
-  }
+  static String generatePin4() => (1000 + Random().nextInt(9000)).toString();
 
   static double calculateApproxRoadDistanceKm(LatLng a, LatLng b) {
     final meters = Geolocator.distanceBetween(a.latitude, a.longitude, b.latitude, b.longitude);
-    return (meters / 1000.0) * 1.25;
+    return (meters / 1000.0) * 1.3;
   }
 
   static Future<Map<String, dynamic>> calculateFullTripRoute({
@@ -70,6 +72,32 @@ class ClientHelpers {
       if (lastDestination != null) pts.add(lastDestination);
       if (dropoffLocation != null) pts.add(dropoffLocation);
     }
+
+    if (pts.length >= 2) {
+      try {
+        final coords = pts.map((p) => '${p.longitude},${p.latitude}').join(';');
+        final uri = Uri.parse('https://project-osrm.org');
+        final res = await http.get(uri).timeout(const Duration(seconds: 6));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body);
+          if (data['routes'] != null && (data['routes'] as List).isNotEmpty) {
+            final route = data['routes'][0];
+            final double distKm = ((route['distance'] ?? 0) as num).toDouble() / 1000.0;
+            final double durMin = ((route['duration'] ?? 0) as num).toDouble() / 60.0;
+            final List rawCoords = route['geometry']['coordinates'] ?? [];
+            final List<LatLng> roadPts = rawCoords
+                .map((c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))
+                .toList();
+            return {
+              'distanceKm': distKm < 0.5 ? 0.5 : distKm,
+              'durationMinutes': durMin < 2 ? 2.0 : durMin,
+              'routePoints': roadPts.isNotEmpty ? roadPts : pts,
+            };
+          }
+        }
+      } catch (_) {}
+    }
+
     double totalKm = 0;
     for (int i = 0; i < pts.length - 1; i++) {
       totalKm += calculateApproxRoadDistanceKm(pts[i], pts[i + 1]);
@@ -97,11 +125,8 @@ class ClientHelpers {
   static Future<void> openWhatsApp(String rawPhone, {String message = ''}) async {
     await playClick();
     var digits = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.startsWith('0')) {
-      digits = '2$digits';
-    }
-    final encoded = Uri.encodeComponent(message);
-    final uri = Uri.parse('https://wa.me');
+    if (digits.startsWith('0')) digits = '2$digits';
+    final uri = Uri.parse('https://wa.me{Uri.encodeComponent(message)}');
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 }
