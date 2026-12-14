@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
 import '../utils/egypt_zones.dart';
 import 'client_chat_screen.dart';
@@ -101,14 +100,13 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     if (mounted) setState(() => _isLocating = false);
   }
 
-  Future<void> _checkForceUpdate() async {
+    Future<void> _checkForceUpdate() async {
     try {
-      final info = await PackageInfo.fromPlatform();
-      final currentBuild = int.tryParse(info.buildNumber) ?? 1;
+      const int currentBuild = 2;
       final doc = await FirebaseFirestore.instance.collection('app_config').doc('master').get();
       final cfg = doc.data() ?? {};
-      final minBuild = (cfg['clientMinBuild'] ?? 1) as int;
-      final updateUrl = (cfg['clientUpdateUrl'] ?? '').toString();
+      final int minBuild = (cfg['clientMinBuild'] ?? 1) as int;
+      final String updateUrl = (cfg['clientUpdateUrl'] ?? '').toString();
       if (currentBuild < minBuild && updateUrl.isNotEmpty && mounted) {
         showDialog(
           context: context,
