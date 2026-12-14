@@ -408,7 +408,6 @@ class _B2BLoginScreenState extends State<B2BLoginScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 }
