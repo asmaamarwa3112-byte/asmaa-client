@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
 import 'client_b2b.dart';
-import 'client_main_layout.dart';
+import 'home_order_screen.dart';
 
 class ClientAuthScreen extends StatefulWidget {
   const ClientAuthScreen({super.key});
@@ -120,7 +120,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
       if (mounted) {
         Navigator.pushAndRemoveUntil(
           context,
-          MaterialPageRoute(builder: (_) => const ClientMainLayout()),
+          MaterialPageRoute(builder: (_) => ClientMainLayout()),
           (_) => false,
         );
       }
