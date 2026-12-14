@@ -55,6 +55,7 @@ class ClientHelpers {
     LatLng? captainLocation,
     LatLng? pickupLocation,
     LatLng? firstDestination,
+    LatLng? lastDestination,
     LatLng? dropoffLocation,
     List<LatLng>? stopLocations,
     List<LatLng>? points,
@@ -66,6 +67,7 @@ class ClientHelpers {
       if (pickupLocation != null) pts.add(pickupLocation);
       if (firstDestination != null) pts.add(firstDestination);
       if (stopLocations != null) pts.addAll(stopLocations);
+      if (lastDestination != null) pts.add(lastDestination);
       if (dropoffLocation != null) pts.add(dropoffLocation);
     }
     double totalKm = 0;
@@ -81,6 +83,7 @@ class ClientHelpers {
 
   static double calculateDeliveryFee(
     double distanceKm, {
+    double? durationMinutes,
     bool isRide = false,
     String vehicleType = 'bike',
     Map<String, dynamic>? config,
