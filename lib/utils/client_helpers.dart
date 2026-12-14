@@ -46,9 +46,16 @@ class ClientHelpers {
     return (1000 + rnd.nextInt(9000)).toString();
   }
 
-  static double calculateApproxRoadDistanceKm(LatLng a, LatLng b) {
-    final meters = Geolocator.distanceBetween(a.latitude, a.longitude, b.latitude, b.longitude);
-    return (meters / 1000.0) * 1.25;
+    static double calculateDeliveryFee(
+    double distanceKm, {
+    bool isRide = false,
+    String vehicleType = 'bike',
+    Map<String, dynamic>? config,
+  }) {
+    double base = isRide ? (vehicleType == 'car' ? 12.0 : 8.0) : 15.0;
+    double perKm = isRide ? (vehicleType == 'car' ? 5.0 : 3.0) : 3.5;
+    final extraKm = distanceKm > 3 ? (distanceKm - 3) : 0.0;
+    return base + (extraKm * perKm);
   }
 
     static Future<Map<String, dynamic>> calculateFullTripRoute({
