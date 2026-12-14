@@ -179,9 +179,12 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     _debounce = Timer(const Duration(milliseconds: 500), () async {
       setState(() => _isSearching = true);
       try {
-        final uri = Uri.parse(
+                final uri = Uri.parse(
           'https://openstreetmap.org{Uri.encodeComponent(query)}&format=json&countrycodes=eg&accept-language=ar&limit=6',
         );
+        
+          
+        
         final res = await http.get(
           uri,
           headers: {'User-Agent': 'AsmaaAlMustafaClientApp/2.0'},
@@ -311,6 +314,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                   urlTemplate: 'https://openstreetmap.org{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.asmaa.client',
                 ),
+
                 if (_routePoints.isNotEmpty && !widget.isSinglePointMode)
                   PolylineLayer(
                     polylines: [
