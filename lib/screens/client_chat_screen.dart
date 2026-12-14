@@ -1,9 +1,6 @@
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
-import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
 
 class ClientChatScreen extends StatefulWidget {
@@ -22,60 +19,47 @@ class ClientChatScreen extends StatefulWidget {
 
 class _ClientChatScreenState extends State<ClientChatScreen> {
   final _msgCtrl = TextEditingController();
-  bool _isUploading = false;
+  String _myId = 'client';
   static const Color kPrimary = Color(0xFF880E4F);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUser();
+  }
+
+  Future<void> _loadUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    final id = prefs.getString('client_id') ?? prefs.getString('client_phone') ?? 'client';
+    if (mounted) setState(() => _myId = id);
+  }
 
   CollectionReference get _messagesRef => FirebaseFirestore.instance
       .collection('orders')
       .doc(widget.orderId)
       .collection('messages');
 
-  Future<void> _sendText({String? imageUrl}) async {
+  Future<void> _sendText() async {
     final text = _msgCtrl.text.trim();
-    if (text.isEmpty && imageUrl == null) return;
+    if (text.isEmpty) return;
     _msgCtrl.clear();
     await ClientHelpers.playClick();
 
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     await _messagesRef.add({
-      'senderId': uid,
+      'senderId': _myId,
       'senderRole': 'client',
       'text': text,
-      'imageUrl': imageUrl,
       'createdAt': FieldValue.serverTimestamp(),
     });
-  }
-
-  Future<void> _sendImage(ImageSource source) async {
-    final picked = await ImagePicker().pickImage(source: source, imageQuality: 70);
-    if (picked == null) return;
-
-    setState(() => _isUploading = true);
-    try {
-      final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-      final ref = FirebaseStorage.instance
-          .ref('chat_images/${widget.orderId}/${uid}_${DateTime.now().millisecondsSinceEpoch}.jpg');
-      await ref.putFile(File(picked.path));
-      final url = await ref.getDownloadURL();
-      await _sendText(imageUrl: url);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر رفع الصورة، حاول مرة أخرى')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isUploading = false);
-    }
   }
 
   Future<void> _sendCurrentLocation() async {
     final pos = await ClientHelpers.getCurrentPositionSafe();
     if (pos == null) return;
-    final link = 'https://google.com{pos.latitude},${pos.longitude}';
-    _msgCtrl.text = 'موقعي الحالي على الخريطة:\n$link';
+    _msgCtrl.text = 'موقعي الحالي: ${pos.latitude}, ${pos.longitude}';
     await _sendText();
   }
+
   @override
   void dispose() {
     _msgCtrl.dispose();
@@ -84,7 +68,6 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -122,8 +105,7 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
                     itemCount: docs.length,
                     itemBuilder: (_, i) {
                       final m = docs[i].data() as Map<String, dynamic>;
-                      final isMe = m['senderId'] == uid;
-                      final String? imgUrl = m['imageUrl'];
+                      final isMe = m['senderId'] == _myId || m['senderRole'] == 'client';
                       final String txt = (m['text'] ?? '').toString();
 
                       return Align(
@@ -139,26 +121,12 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
                             borderRadius: BorderRadius.circular(14),
                             boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 3)],
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (imgUrl != null && imgUrl.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 6),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: Image.network(imgUrl, fit: BoxFit.cover),
-                                  ),
-                                ),
-                              if (txt.isNotEmpty)
-                                Text(
-                                  txt,
-                                  style: TextStyle(
-                                    color: isMe ? Colors.white : Colors.black87,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                            ],
+                          child: Text(
+                            txt,
+                            style: TextStyle(
+                              color: isMe ? Colors.white : Colors.black87,
+                              fontSize: 14,
+                            ),
                           ),
                         ),
                       );
@@ -167,22 +135,12 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
                 },
               ),
             ),
-            if (_isUploading)
-              const LinearProgressIndicator(color: kPrimary),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               color: Colors.white,
               child: SafeArea(
                 child: Row(
                   children: [
-                    IconButton(
-                      icon: const Icon(Icons.camera_alt, color: kPrimary),
-                      onPressed: _isUploading ? null : () => _sendImage(ImageSource.camera),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.photo, color: kPrimary),
-                      onPressed: _isUploading ? null : () => _sendImage(ImageSource.gallery),
-                    ),
                     Expanded(
                       child: TextField(
                         controller: _msgCtrl,
@@ -203,7 +161,7 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
                       backgroundColor: kPrimary,
                       child: IconButton(
                         icon: const Icon(Icons.send, color: Colors.white, size: 18),
-                        onPressed: () => _sendText(),
+                        onPressed: _sendText,
                       ),
                     ),
                   ],
