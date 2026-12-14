@@ -1,65 +1,102 @@
 import 'dart:convert';
 import 'dart:math';
 import 'package:audioplayers/audioplayers.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class ClientHelpers {
   static final AudioPlayer _player = AudioPlayer();
-  static final FlutterLocalNotificationsPlugin _notif =
+  static final FlutterLocalNotificationsPlugin _notifs =
       FlutterLocalNotificationsPlugin();
 
   static Future<void> initNotifications() async {
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
-    const initSettings = InitializationSettings(android: androidInit);
-    await _notif.initialize(initSettings);
+    const settings = InitializationSettings(android: androidInit);
+    await _notifs.initialize(settings);
+
+    const channel = AndroidNotificationChannel(
+      'asmaa_client_alerts_v2',
+      'تنبيهات عميل أسماء المصطفى',
+      description: 'إشعارات فورية لحالة الطلبات والرسائل',
+      importance: Importance.max,
+      playSound: true,
+      enableVibration: true,
+    );
+    await _notifs
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(channel);
+  }
+
+  static Future<void> showInstantNotification(String title, String body) async {
     try {
-      await FirebaseMessaging.instance.requestPermission();
-      FirebaseMessaging.onMessage.listen((msg) {
-        playAlert();
-      });
+      await playAlert();
+      const androidDetails = AndroidNotificationDetails(
+        'asmaa_client_alerts_v2',
+        'تنبيهات عميل أسماء المصطفى',
+        importance: Importance.max,
+        priority: Priority.high,
+        playSound: true,
+        enableVibration: true,
+      );
+      await _notifs.show(
+        DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        title,
+        body,
+        const NotificationDetails(android: androidDetails),
+      );
     } catch (_) {}
   }
 
   static Future<void> requestPermissionsOnce() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('client_perms_done_v2') == true) return;
+
     await [
       Permission.location,
       Permission.locationAlways,
-      Permission.notification,
       Permission.camera,
       Permission.microphone,
+      Permission.notification,
       Permission.phone,
       Permission.ignoreBatteryOptimizations,
     ].request();
+
+    await prefs.setBool('client_perms_done_v2', true);
   }
 
   static Future<void> playClick() async {
     try {
-      await _player.stop();
-      await _player.play(AssetSource('click.mp3'));
+      await SystemSound.play(SystemSoundType.click);
     } catch (_) {}
   }
-
-  static Future<void> playSound() => playClick();
-  static Future<void> playNotificationSound() => playAlert();
 
   static Future<void> playAlert() async {
     try {
-      await _player.stop();
+      await HapticFeedback.heavyImpact();
       await _player.play(AssetSource('alert.mp3'));
-    } catch (_) {}
+    } catch (_) {
+      try {
+        await SystemSound.play(SystemSoundType.alert);
+      } catch (_) {}
+    }
   }
 
-  static String generatePin4() => (1000 + Random().nextInt(9000)).toString();
+  static String generatePin4() {
+    final rnd = Random();
+    return (1000 + rnd.nextInt(9000)).toString();
+  }
+
   static Future<Position?> getCurrentPositionSafe() async {
     try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) return null;
+      bool enabled = await Geolocator.isLocationServiceEnabled();
+      if (!enabled) return null;
       LocationPermission perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) {
         perm = await Geolocator.requestPermission();
@@ -70,8 +107,7 @@ class ClientHelpers {
       }
       return await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high,
-        timeLimit: const Duration(seconds: 8),
-      );
+      ).timeout(const Duration(seconds: 10));
     } catch (_) {
       return null;
     }
@@ -79,39 +115,73 @@ class ClientHelpers {
 
   static Future<String> getAddressFromLatLng(double lat, double lng) async {
     try {
-      final url = Uri.parse(
-        'https://openstreetmap.org',
-      );
+      final url =
+          'https://openstreetmap.org';
       final res = await http.get(
-        url,
-        headers: {'User-Agent': 'AsmaaAlMustafaClientApp/2.0'},
-      ).timeout(const Duration(seconds: 8));
-
+        Uri.parse(url),
+        headers: {'User-Agent': 'AsmaaClientApp/3.0'},
+      ).timeout(const Duration(seconds: 7));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         final addr = data['address'] as Map<String, dynamic>?;
         if (addr != null) {
-          final road = addr['road'] ?? addr['pedestrian'] ?? addr['street'] ?? '';
-          final suburb = addr['suburb'] ??
-              addr['neighbourhood'] ??
-              addr['quarter'] ??
-              addr['city_district'] ??
-              '';
+          final road = addr['road'] ?? addr['pedestrian'] ?? '';
+          final sub = addr['suburb'] ?? addr['neighbourhood'] ?? addr['city_district'] ?? '';
           final city = addr['city'] ?? addr['town'] ?? addr['state'] ?? '';
-          final parts = [road, suburb, city]
+          final parts = [road, sub, city]
               .map((e) => e.toString().trim())
               .where((e) => e.isNotEmpty)
-              .toSet()
               .toList();
-          if (parts.isNotEmpty) return parts.join(' - ');
+          if (parts.isNotEmpty) return parts.join('، ');
         }
-        final disp = data['display_name']?.toString() ?? '';
-        if (disp.isNotEmpty) {
-          return disp.split(',').take(3).join(' - ').trim();
+        if (data['display_name'] != null) {
+          return data['display_name'].toString();
         }
       }
     } catch (_) {}
-    return 'موقع محدد على الخريطة (${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)})';
+    return '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}';
+  }
+
+  /// استخراج الإحداثيات من أي رابط مشارك من خرائط جوجل أو نص إحداثيات
+  static Future<LatLng?> parseGoogleMapsLink(String input) async {
+    String text = input.trim();
+    if (text.isEmpty) return null;
+
+    // فك الروابط المختصرة مثل maps.app.goo.gl
+    final urlMatch = RegExp(r'https?://[^\s]+').firstMatch(text);
+    if (urlMatch != null) {
+      String foundUrl = urlMatch.group(0)!;
+      if (foundUrl.contains('goo.gl') || foundUrl.contains('g.co')) {
+        try {
+          final client = http.Client();
+          final req = http.Request('GET', Uri.parse(foundUrl))..followRedirects = true;
+          final streamed = await client.send(req).timeout(const Duration(seconds: 8));
+          foundUrl = streamed.request?.url.toString() ?? foundUrl;
+          client.close();
+        } catch (_) {}
+      }
+      text = '$text $foundUrl';
+    }
+
+    final patterns = [
+      RegExp(r'@(-?\d+\.\d+),(-?\d+\.\d+)'),
+      RegExp(r'[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)'),
+      RegExp(r'place/(-?\d+\.\d+),(-?\d+\.\d+)'),
+      RegExp(r'll=(-?\d+\.\d+),(-?\d+\.\d+)'),
+      RegExp(r'(-?\d{2}\.\d{3,}),\s*(-?\d{2}\.\d{3,})'),
+    ];
+
+    for (final p in patterns) {
+      final m = p.firstMatch(text);
+      if (m != null) {
+        final lat = double.tryParse(m.group(1)!);
+        final lng = double.tryParse(m.group(2)!);
+        if (lat != null && lng != null) {
+          return LatLng(lat, lng);
+        }
+      }
+    }
+    return null;
   }
 
   static Future<Map<String, dynamic>> calculateFullTripRoute({
@@ -119,68 +189,71 @@ class ClientHelpers {
     required LatLng end,
     LatLng? stop,
   }) async {
-    final points = <LatLng>[start, if (stop != null) stop, end];
-    final coordsStr = points.map((p) => '${p.longitude},${p.latitude}').join(';');
-
+    final pts = <LatLng>[start, if (stop != null) stop, end];
+    final coordsStr = pts.map((p) => '${p.longitude},${p.latitude}').join(';');
     try {
-      final url = Uri.parse(
-        'https://project-osrm.org',
-      );
-      final res = await http.get(url).timeout(const Duration(seconds: 10));
+      final url =
+          'https://project-osrm.org';
+      final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         final routes = data['routes'] as List?;
         if (routes != null && routes.isNotEmpty) {
-          final route = routes.first;
-          final distKm = ((route['distance'] ?? 0) as num).toDouble() / 1000.0;
-          final durMin = (((route['duration'] ?? 0) as num).toDouble() / 60.0).ceil();
-          final rawCoords = (route['geometry']['coordinates'] as List);
-          final poly = rawCoords
-              .map((c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))
-              .toList();
-
+          final r = routes[0];
+          final distKm = ((r['distance'] as num).toDouble()) / 1000.0;
+          final durMin = (((r['duration'] as num).toDouble()) / 60.0).ceil();
           return {
             'distanceKm': double.parse(distKm.toStringAsFixed(2)),
-            'firstToLastKm': double.parse(distKm.toStringAsFixed(2)),
             'durationMinutes': durMin < 1 ? 1 : durMin,
-            'routePoints': poly,
-            'isRoadRoute': true,
           };
         }
       }
     } catch (_) {}
 
-    // احتياطي ذكي في حالة انقطاع الإنترنت لحظياً فقط
-    const distanceCalc = Distance();
-    double airKm = 0.0;
-    for (int i = 0; i < points.length - 1; i++) {
-      airKm += distanceCalc.as(LengthUnit.Kilometer, points[i], points[i + 1]);
+    double totalMeters = 0;
+    const dist = Distance();
+    for (int i = 0; i < pts.length - 1; i++) {
+      totalMeters += dist.as(LengthUnit.Meter, pts[i], pts[i + 1]);
     }
-    final estimatedRoadKm = double.parse((airKm * 1.35).toStringAsFixed(2));
-    final estimatedMin = (estimatedRoadKm * 2.5).ceil();
-
+    final fallbackKm = (totalMeters / 1000.0) * 1.25;
     return {
-      'distanceKm': estimatedRoadKm,
-      'firstToLastKm': estimatedRoadKm,
-      'durationMinutes': estimatedMin < 2 ? 2 : estimatedMin,
-      'routePoints': points,
-      'isRoadRoute': false,
+      'distanceKm': double.parse(fallbackKm.toStringAsFixed(2)),
+      'durationMinutes': (fallbackKm * 2.5).ceil().clamp(1, 999),
     };
+  }
+
+  static Future<void> openGoogleMapsPicker() async {
+    final uri = Uri.parse('https://google.com');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  static Future<void> openGoogleMapsTrack(double lat, double lng) async {
+    final uri = Uri.parse('https://google.com');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 
   static Future<void> openWhatsApp(String phone, String text) async {
     String clean = phone.replaceAll(RegExp(r'[^0-9]'), '');
-    if (clean.startsWith('0')) clean = '2$clean';
-    final uri = Uri.parse(
-      'https://wa.me{Uri.encodeComponent(text)}',
-    );
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      await launchUrl(uri, mode: LaunchMode.platformDefault);
+    if (clean.startsWith('01')) clean = '2$clean';
+    final encoded = Uri.encodeComponent(text);
+    final url = clean.isEmpty
+        ? 'https://wa.me'
+        : 'https://wa.me';
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
   }
 
-  static Future<void> makePhoneCall(String phone) async {
-    final uri = Uri.parse('tel:$phone');
-    await launchUrl(uri);
+  static Future<void> callPhone(String phone) async {
+    final clean = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    final uri = Uri.parse('tel:$clean');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    }
   }
 }
