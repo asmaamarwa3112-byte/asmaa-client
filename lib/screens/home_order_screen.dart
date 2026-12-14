@@ -290,9 +290,14 @@ class _HomeOrderTabState extends State<_HomeOrderTab> {
                       _catCard('وصلني مشوار', 'ride', Icons.directions_car),
                       _catCard('مشوار بنوتة', 'banota', Icons.woman),
                     ];
+                    
+                  const baseNames = {'مطاعم', 'سوبرماركت', 'صيدليات', 'اشحن أي حاجة', 'وصلني مشوار', 'مشوار بنوتة'};
                     for (var d in extra) {
-                      final nm = ((d.data() as Map)['name'] ?? '').toString();
-                      if (nm.isNotEmpty) tiles.add(_catCard(nm, 'normal', Icons.local_offer));
+                      final nm = ((d.data() as Map)['name'] ?? '').toString().trim();
+                      if (nm.isNotEmpty && !baseNames.contains(nm)) {
+                        tiles.add(_catCard(nm, 'normal', Icons.local_offer));
+                      }
+                    }
                     }
                     return GridView.count(
                       crossAxisCount: 3,
