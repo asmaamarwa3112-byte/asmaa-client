@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
-import 'package:asmaa_client/client_b2b.dart';
 import 'home_order_screen.dart';
 
 class ClientAuthScreen extends StatefulWidget {
@@ -338,3 +337,91 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
   }
 }
 
+class B2BLoginScreen extends StatefulWidget {
+  const B2BLoginScreen({super.key});
+
+  @override
+  State<B2BLoginScreen> createState() => _B2BLoginScreenState();
+}
+
+class _B2BLoginScreenState extends State<B2BLoginScreen> {
+  final _phoneCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  bool _busy = false;
+
+  Future<void> _loginStore() async {
+    final ph = _phoneCtrl.text.trim();
+    final pw = _passCtrl.text.trim();
+    if (ph.isEmpty || pw.isEmpty) return;
+    setState(() => _busy = true);
+    try {
+      final q = await FirebaseFirestore.instance
+          .collection('stores')
+          .where('phone', isEqualTo: ph)
+          .where('password', isEqualTo: pw)
+          .limit(1)
+          .get();
+      if (q.docs.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('بيانات المتجر غير صحيحة')),
+          );
+        }
+      } else {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('b2b_store_id', q.docs.first.id);
+        if (mounted) {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => const HomeOrderScreen()),
+            (_) => false,
+          );
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF880E4F),
+          foregroundColor: Colors.white,
+          title: const Text('دخول المتاجر والصيدليات B2B'),
+        ),
+        body: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              TextField(
+                controller: _phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'رقم هاتف المتجر', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _passCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'كلمة المرور', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF880E4F), foregroundColor: Colors.white),
+                  onPressed: _busy ? null : _loginStore,
+                  child: _busy ? const CircularProgressIndicator(color: Colors.white) : const Text('دخول بوابة المتجر'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
