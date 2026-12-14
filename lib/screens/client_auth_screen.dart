@@ -318,7 +318,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                           ClientHelpers.playClick();
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) => const ClientB2BScreen()),
+                            MaterialPageRoute(builder: (_) =>  ClientB2BScreen()),
                           );
                         },
                         icon: const Icon(Icons.storefront),
