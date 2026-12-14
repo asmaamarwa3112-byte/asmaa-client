@@ -298,7 +298,7 @@ class _HomeOrderTabState extends State<_HomeOrderTab> {
                         tiles.add(_catCard(nm, 'normal', Icons.local_offer));
                       }
                     }
-                    }
+                    
                     return GridView.count(
                       crossAxisCount: 3,
                       shrinkWrap: true,
