@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
-import '../client_b2b.dart';
+import 'package:asmaa_client/client_b2b.dart';
 import 'home_order_screen.dart';
 
 class ClientAuthScreen extends StatefulWidget {
