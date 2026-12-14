@@ -80,7 +80,6 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
         await prefs.setString('client_phone', cleanPhone);
         await prefs.setString('client_name', (clientData['name'] ?? '').toString());
       } else {
-        // منع تعدد الحسابات لنفس رقم الموبايل
         final existing = await db
             .collection('clients')
             .where('phone', isEqualTo: cleanPhone)
@@ -117,7 +116,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
 
       await ClientHelpers.playAlert();
       if (mounted) {
-                Navigator.pushReplacement(
+        Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (_) => const HomeOrderScreen()),
         );
@@ -128,6 +127,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
+
   @override
   void dispose() {
     _nameCtrl.dispose();
@@ -316,7 +316,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                           ClientHelpers.playClick();
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) =>  B2BloginScreen()),
+                            MaterialPageRoute(builder: (_) => const B2BLoginScreen()),
                           );
                         },
                         icon: const Icon(Icons.storefront),
@@ -400,13 +400,39 @@ class _B2BLoginScreenState extends State<B2BLoginScreen> {
               TextField(
                 controller: _phoneCtrl,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'رقم هاتف المتجر', border: OutlineInputBorder()),
+                decoration: const InputDecoration(
+                  labelText: 'رقم هاتف المتجر',
+                  border: OutlineInputBorder(),
+                ),
               ),
-                             ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: _passCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'كلمة المرور',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF880E4F),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: _busy ? null : _loginStore,
+                  child: _busy
+                      ? const CircularProgressIndicator(color: Colors.white)
+                      : const Text('دخول بوابة المتجر'),
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 }
-
