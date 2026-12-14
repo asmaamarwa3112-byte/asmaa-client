@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
 import 'client_b2b.dart';
 import 'client_main_layout.dart';
@@ -24,8 +24,6 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
 
   static const Color kPrimary = Color(0xFF880E4F);
 
-  String _phoneToEmail(String cleanPhone) => '$cleanPhone@asmaaclient.app';
-
   void _showMsg(String msg, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -43,8 +41,8 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
 
     final cleanPhone = _phoneCtrl.text.trim().replaceAll(RegExp(r'[^0-9]'), '');
     final password = _passwordCtrl.text.trim();
-    final authEmail = _phoneToEmail(cleanPhone);
     final db = FirebaseFirestore.instance;
+    final prefs = await SharedPreferences.getInstance();
 
     try {
       if (_isLogin) {
@@ -53,22 +51,35 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
             .where('phone', isEqualTo: cleanPhone)
             .limit(1)
             .get();
+
         if (existing.docs.isEmpty) {
           _showMsg('هذا الرقم غير مسجل، يرجى إنشاء حساب جديد أولاً', isError: true);
           setState(() => _isLoading = false);
           return;
         }
-        final clientData = existing.docs.first.data();
+
+        final doc = existing.docs.first;
+        final clientData = doc.data();
         if (clientData['isActive'] == false) {
           _showMsg('تم إيقاف هذا الحساب من قبل الإدارة', isError: true);
           setState(() => _isLoading = false);
           return;
         }
 
-        await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: authEmail,
-          password: password,
-        );
+        final savedPass = (clientData['password'] ?? '').toString();
+        if (savedPass.isNotEmpty && savedPass != password) {
+          _showMsg('كلمة السر غير صحيحة', isError: true);
+          setState(() => _isLoading = false);
+          return;
+        }
+
+        if (savedPass.isEmpty) {
+          await doc.reference.update({'password': password});
+        }
+
+        await prefs.setString('client_id', doc.id);
+        await prefs.setString('client_phone', cleanPhone);
+        await prefs.setString('client_name', (clientData['name'] ?? '').toString());
       } else {
         // منع تعدد الحسابات لنفس رقم الموبايل
         final existing = await db
@@ -76,25 +87,20 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
             .where('phone', isEqualTo: cleanPhone)
             .limit(1)
             .get();
+
         if (existing.docs.isNotEmpty) {
           _showMsg('هذا الرقم مسجل بحساب بالفعل ولا يمكن إنشاء حساب آخر بنفس الرقم', isError: true);
           setState(() => _isLoading = false);
           return;
         }
 
-        final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: authEmail,
-          password: password,
-        );
-        final uid = cred.user!.uid;
         final name = _nameCtrl.text.trim();
-        await cred.user?.updateDisplayName(name);
-
+        final newDoc = db.collection('clients').doc(cleanPhone);
         final data = {
-          'uid': uid,
+          'uid': cleanPhone,
           'name': name,
           'phone': cleanPhone,
-          'email': authEmail,
+          'password': password,
           'role': 'client',
           'isActive': true,
           'banotaVerified': false,
@@ -102,8 +108,12 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
           'createdAt': FieldValue.serverTimestamp(),
         };
 
-        await db.collection('clients').doc(uid).set(data);
-        await db.collection('users').doc(uid).set(data, SetOptions(merge: true));
+        await newDoc.set(data);
+        await db.collection('users').doc(cleanPhone).set(data, SetOptions(merge: true));
+
+        await prefs.setString('client_id', cleanPhone);
+        await prefs.setString('client_phone', cleanPhone);
+        await prefs.setString('client_name', name);
       }
 
       await ClientHelpers.playAlert();
@@ -114,16 +124,6 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
           (_) => false,
         );
       }
-    } on FirebaseAuthException catch (e) {
-      String msg = 'تأكد من رقم الموبايل وكلمة السر';
-      if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
-        msg = 'كلمة السر غير صحيحة';
-      } else if (e.code == 'email-already-in-use') {
-        msg = 'هذا الرقم مسجل بحساب بالفعل';
-      } else if (e.code == 'weak-password') {
-        msg = 'كلمة السر يجب ألا تقل عن 6 أحرف أو أرقام';
-      }
-      _showMsg(msg, isError: true);
     } catch (_) {
       _showMsg('حدث خطأ في الاتصال، حاول مرة أخرى', isError: true);
     } finally {
@@ -258,8 +258,9 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                                 onPressed: () => setState(() => _obscurePass = !_obscurePass),
                               ),
                             ),
-                            validator: (v) =>
-                                (v == null || v.trim().length < 6) ? 'كلمة السر 6 أحرف/أرقام على الأقل' : null,
+                            validator: (v) => (v == null || v.trim().length < 6)
+                                ? 'كلمة السر 6 أحرف/أرقام على الأقل'
+                                : null,
                           ),
                           const SizedBox(height: 18),
                           SizedBox(
@@ -278,7 +279,10 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                                   ? const CircularProgressIndicator(color: Colors.white)
                                   : Text(
                                       _isLogin ? 'دخول التطبيق' : 'إنشاء الحساب والدخول',
-                                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                             ),
                           ),
@@ -334,3 +338,4 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
     );
   }
 }
+
