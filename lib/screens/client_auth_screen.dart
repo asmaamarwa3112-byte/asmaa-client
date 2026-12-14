@@ -120,7 +120,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
       if (mounted) {
         Navigator.pushAndRemoveUntil(
           context,
-          MaterialPageRoute(builder: (_) => ClientMainLayout()),
+          MaterialPageRoute(builder: (_) => const HomeOrderScreen()
           (_) => false,
         );
       }
