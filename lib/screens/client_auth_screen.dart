@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
-import 'client_b2b.dart';
+import '../client_b2b.dart';
 import 'home_order_screen.dart';
 
 class ClientAuthScreen extends StatefulWidget {
@@ -118,10 +118,9 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
 
       await ClientHelpers.playAlert();
       if (mounted) {
-        Navigator.pushAndRemoveUntil(
+                Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (_) => const HomeOrderScreen()
-          (_) => false,
+          MaterialPageRoute(builder: (_) => const HomeOrderScreen()),
         );
       }
     } catch (_) {
@@ -318,7 +317,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                           ClientHelpers.playClick();
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) =>  ClientB2BScreen()),
+                            MaterialPageRoute(builder: (_) =>  B2BloginScreen()),
                           );
                         },
                         icon: const Icon(Icons.storefront),
