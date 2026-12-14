@@ -1,12 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
 import '../utils/egypt_zones.dart';
 import 'client_chat_screen.dart';
@@ -25,7 +25,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
   String _selectedType = 'normal';
   String _selectedCategoryName = 'مطاعم';
-  String _selectedGov = EgyptZones.governorates.first;
+  String _selectedGov = EgyptZones.governoratesAndCities.keys.first;
   String? _selectedZone;
 
   final _detailsCtrl = TextEditingController();
@@ -44,9 +44,10 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   bool _isSubmitting = false;
   bool _isLocating = false;
 
-  File? _orderPhoto;
+  String? _orderPhotoBase64;
   List<Map<String, dynamic>> _savedAddresses = [];
   bool _banotaVerified = false;
+  String _clientId = '';
   String _clientName = '';
   String _clientPhone = '';
 
@@ -58,14 +59,18 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   }
 
   Future<void> _initClientDataAndLocation() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid != null) {
-      final doc = await FirebaseFirestore.instance.collection('clients').doc(uid).get();
+    final prefs = await SharedPreferences.getInstance();
+    _clientId = prefs.getString('client_id') ?? prefs.getString('client_phone') ?? '';
+    _clientName = prefs.getString('client_name') ?? '';
+    _clientPhone = prefs.getString('client_phone') ?? '';
+
+    if (_clientId.isNotEmpty) {
+      final doc = await FirebaseFirestore.instance.collection('clients').doc(_clientId).get();
       if (doc.exists && mounted) {
         final d = doc.data()!;
         setState(() {
-          _clientName = (d['name'] ?? '').toString();
-          _clientPhone = (d['phone'] ?? '').toString();
+          _clientName = (d['name'] ?? _clientName).toString();
+          _clientPhone = (d['phone'] ?? _clientPhone).toString();
           _banotaVerified = d['banotaVerified'] == true;
           _savedAddresses = List<Map<String, dynamic>>.from(d['savedAddresses'] ?? []);
         });
@@ -169,6 +174,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     }
   }
 
+
   Future<void> _openFullMapPicker() async {
     await ClientHelpers.playClick();
     final res = await Navigator.push(
@@ -254,15 +260,14 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
               onPressed: () async {
                 final title = labelCtrl.text.trim().isEmpty ? 'عنوان محفوظ' : labelCtrl.text.trim();
-                final uid = FirebaseAuth.instance.currentUser?.uid;
-                if (uid != null) {
+                if (_clientId.isNotEmpty) {
                   final newItem = {
                     'title': title,
                     'address': targetAddr,
                     'lat': targetLat.latitude,
                     'lng': targetLat.longitude,
                   };
-                  await FirebaseFirestore.instance.collection('clients').doc(uid).update({
+                  await FirebaseFirestore.instance.collection('clients').doc(_clientId).update({
                     'savedAddresses': FieldValue.arrayUnion([newItem]),
                   });
                   if (mounted) {
@@ -291,23 +296,25 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         child: AlertDialog(
           title: const Text('توثيق هوية عميلة بنوتة', style: TextStyle(color: kPrimary)),
           content: const Text(
-            'حرصاً على أمانك وأمان الكابتن، يرجى رفع صورة البطاقة الشخصية لمرة واحدة فقط لتفعيل خدمة مشوار بنوتة.',
+            'حرصاً على أمانك وأمان الكابتن، يرجى تصوير البطاقة الشخصية لمرة واحدة فقط لتفعيل خدمة مشوار بنوتة.',
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
               icon: const Icon(Icons.camera_alt),
-              label: const Text('تصوير / رفع البطاقة'),
+              label: const Text('تصوير البطاقة'),
               onPressed: () async {
-                final picked = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 75);
-                if (picked != null) {
-                  final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-                  final ref = FirebaseStorage.instance.ref('banota_ids/$uid.jpg');
-                  await ref.putFile(File(picked.path));
-                  final url = await ref.getDownloadURL();
-                  await FirebaseFirestore.instance.collection('clients').doc(uid).update({
-                    'banotaIdUrl': url,
+                final picked = await ImagePicker().pickImage(
+                  source: ImageSource.camera,
+                  imageQuality: 45,
+                  maxWidth: 700,
+                );
+                if (picked != null && _clientId.isNotEmpty) {
+                  final bytes = await File(picked.path).readAsBytes();
+                  final b64 = base64Encode(bytes);
+                  await FirebaseFirestore.instance.collection('clients').doc(_clientId).update({
+                    'banotaIdBase64': b64,
                     'banotaVerified': true,
                   });
                   uploaded = true;
@@ -339,7 +346,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       return;
     }
 
-    // قاعدة نطاق الزون: 15 كم للطلبات العادية، ومفتوح لـ وصلني/شحن/بنوتة
     final bool isOpenZoneService =
         _selectedType == 'ride' || _selectedType == 'banota' || _selectedType == 'shipping';
     if (!isOpenZoneService && _distanceKm > 15.0) {
@@ -356,21 +362,12 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     await ClientHelpers.playClick();
 
     try {
-      final uid = FirebaseAuth.instance.currentUser!.uid;
-      String? photoUrl;
-      if (_orderPhoto != null) {
-        final ref = FirebaseStorage.instance
-            .ref('order_photos/${uid}_${DateTime.now().millisecondsSinceEpoch}.jpg');
-        await ref.putFile(_orderPhoto!);
-        photoUrl = await ref.getDownloadURL();
-      }
-
       final double tip = double.tryParse(_tipCtrl.text.trim()) ?? 0.0;
       final bool needsPin = !(_selectedType == 'ride' || _selectedType == 'banota');
       final String? deliveryPin = needsPin ? ClientHelpers.generatePin4() : null;
 
       await FirebaseFirestore.instance.collection('orders').add({
-        'clientId': uid,
+        'clientId': _clientId,
         'clientName': _clientName,
         'clientPhone': _clientPhone,
         'serviceType': _selectedType,
@@ -394,7 +391,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'tip': tip,
         'totalPrice': _deliveryFee + tip,
         'deliveryPin': deliveryPin,
-        'orderPhotoUrl': photoUrl,
+        'orderPhotoBase64': _orderPhotoBase64,
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
       });
@@ -404,7 +401,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       _stopAddrCtrl.clear();
       setState(() {
         _stopLatLng = null;
-        _orderPhoto = null;
+        _orderPhotoBase64 = null;
       });
       _snack('تم إرسال طلبك بنجاح! جاري البحث عن أقرب كابتن...');
       widget.onOrderSubmitted?.call();
@@ -414,8 +411,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
-
-
   @override
   void dispose() {
     _detailsCtrl.dispose();
@@ -428,7 +423,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -461,7 +455,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
                   .collection('orders')
-                  .where('clientId', isEqualTo: uid)
+                  .where('clientId', isEqualTo: _clientId)
                   .where('status', whereIn: ['pending', 'accepted', 'arrived_store', 'in_progress'])
                   .limit(1)
                   .snapshots(),
@@ -559,7 +553,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                 final pos = await ClientHelpers.getCurrentPositionSafe();
                                 await FirebaseFirestore.instance.collection('sos_alerts').add({
                                   'orderId': doc.id,
-                                  'clientId': uid,
+                                  'clientId': _clientId,
                                   'clientName': _clientName,
                                   'clientPhone': _clientPhone,
                                   'driverId': o['driverId'] ?? '',
@@ -631,7 +625,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
             const SizedBox(height: 14),
 
-            // 3. اختيار المحافظة والزون الديناميكي من المدير
+            // 3. اختيار المحافظة والزون الديناميكي المدمج مع زونات المدير
             Row(
               children: [
                 Expanded(
@@ -644,7 +638,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       fillColor: Colors.white,
                       border: OutlineInputBorder(),
                     ),
-                    items: EgyptZones.governorates
+                    items: EgyptZones.governoratesAndCities.keys
                         .map((g) => DropdownMenuItem(value: g, child: Text(g)))
                         .toList(),
                     onChanged: (v) {
@@ -657,12 +651,13 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   child: StreamBuilder<QuerySnapshot>(
                     stream: FirebaseFirestore.instance.collection('zones').snapshots(),
                     builder: (context, snap) {
-                      final zones = (snap.data?.docs ?? [])
+                      final adminZones = (snap.data?.docs ?? [])
                           .map((d) => (d['name'] ?? '').toString())
                           .where((e) => e.isNotEmpty)
                           .toList();
+                      final allZones = EgyptZones.mergeWithAdminZones(adminZones);
                       return DropdownButtonFormField<String>(
-                        value: zones.contains(_selectedZone) ? _selectedZone : null,
+                        value: allZones.contains(_selectedZone) ? _selectedZone : null,
                         isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'المنطقة / الزون',
@@ -670,7 +665,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                           fillColor: Colors.white,
                           border: OutlineInputBorder(),
                         ),
-                        items: zones
+                        items: allZones
                             .map((z) => DropdownMenuItem(value: z, child: Text(z)))
                             .toList(),
                         onChanged: (v) => setState(() => _selectedZone = v),
@@ -818,15 +813,17 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     onPressed: () async {
                       final img = await ImagePicker().pickImage(
                         source: ImageSource.camera,
-                        imageQuality: 70,
+                        imageQuality: 45,
+                        maxWidth: 700,
                       );
                       if (img != null && mounted) {
-                        setState(() => _orderPhoto = File(img.path));
+                        final bytes = await File(img.path).readAsBytes();
+                        setState(() => _orderPhotoBase64 = base64Encode(bytes));
                       }
                     },
                     icon: const Icon(Icons.camera_alt, color: kPrimary),
                     label: Text(
-                      _orderPhoto == null ? 'تصوير روشتة / أوردر' : 'تم إرفاق الصورة ✓',
+                      _orderPhotoBase64 == null ? 'تصوير روشتة / أوردر' : 'تم إرفاق الصورة ✓',
                       style: const TextStyle(color: kPrimary),
                     ),
                   ),
