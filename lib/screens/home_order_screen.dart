@@ -700,7 +700,7 @@ class _OrdersTab extends StatelessWidget {
               return FlutterMap(
                 options: MapOptions(initialCenter: capPt, initialZoom: 15.0),
                 children: [
-                  TileLayer(urlTemplate: 'https://openstreetmap.org{z}/{x}/{y}.png', userAgentPackageName: 'com.asmaa.client'),
+                TileLayer(urlTemplate: 'https://openstreetmap.org{z}/{x}/{y}.png', userAgentPackageName: 'com.asmaa.client'), 
                   MarkerLayer(markers: markers),
                 ],
               );
