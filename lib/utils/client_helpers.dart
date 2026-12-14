@@ -51,23 +51,20 @@ class ClientHelpers {
     return (meters / 1000.0) * 1.25;
   }
 
-  static Future<Map<String, dynamic>> calculateFullTripRoute([
-    dynamic arg1,
-    dynamic arg2,
-    dynamic arg3,
-    dynamic arg4,
-  ]) async {
+    static Future<Map<String, dynamic>> calculateFullTripRoute({
+    LatLng? captainLocation,
+    LatLng? pickupLocation,
+    LatLng? dropoffLocation,
+    List<LatLng>? stopLocations,
+    List<LatLng>? points,
+  }) async {
     final List<LatLng> pts = [];
-    if (arg1 is List<LatLng>) {
-      pts.addAll(arg1);
-    } else if (arg1 is List) {
-      for (var p in arg1) {
-        if (p is LatLng) pts.add(p);
-      }
+    if (points != null && points.isNotEmpty) {
+      pts.addAll(points);
     } else {
-      if (arg1 is LatLng) pts.add(arg1);
-      if (arg2 is LatLng) pts.add(arg2);
-      if (arg3 is LatLng) pts.add(arg3);
+      if (pickupLocation != null) pts.add(pickupLocation);
+      if (stopLocations != null) pts.addAll(stopLocations);
+      if (dropoffLocation != null) pts.add(dropoffLocation);
     }
     double totalKm = 0;
     for (int i = 0; i < pts.length - 1; i++) {
@@ -85,6 +82,7 @@ class ClientHelpers {
     dynamic arg2,
     dynamic arg3,
     dynamic arg4,
+    dynamic arg5,
   ]) {
     final double km = (distanceArg is num) ? distanceArg.toDouble() : 3.0;
     final extraKm = km > 3 ? (km - 3) : 0.0;
