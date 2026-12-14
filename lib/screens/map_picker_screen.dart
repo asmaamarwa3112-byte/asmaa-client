@@ -27,8 +27,6 @@ class MapPickerScreen extends StatefulWidget {
     this.isRideService = false,
     this.initialVehicleType = 'bike',
   });
-
-    static Future<void> playSound() => playClick();
   
   @override
   State<MapPickerScreen> createState() => _MapPickerScreenState();
