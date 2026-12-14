@@ -121,7 +121,7 @@ class _B2BStorePortalScreenState extends State<B2BStorePortalScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('b2b_store_id');
     if (!mounted) return;
-    Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const ClientAuthScreen()), (_) => false);
+    Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => ClientAuthScreen()), (_) => false);
   }
 
   @override
