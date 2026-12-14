@@ -402,12 +402,11 @@ class _B2BLoginScreenState extends State<B2BLoginScreen> {
                 keyboardType: TextInputType.phone,
                 decoration: const InputDecoration(labelText: 'رقم هاتف المتجر', border: OutlineInputBorder()),
               ),
-                 ],
-                ),
-              ),
-            ),
+                             ],
           ),
         ),
+      ),
     );
   }
 }
+
