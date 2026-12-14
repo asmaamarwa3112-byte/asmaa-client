@@ -1,15 +1,22 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
 
 class ClientChatScreen extends StatefulWidget {
-  final String orderId;
+  final String chatDocPath; // مثال: 'orders/ORDER_ID/messages' أو 'support_chats/CLIENT_ID/messages'
   final String title;
 
   const ClientChatScreen({
     super.key,
-    required this.orderId,
+    required this.chatDocPath,
     this.title = 'المحادثة المباشرة',
   });
 
@@ -19,7 +26,15 @@ class ClientChatScreen extends StatefulWidget {
 
 class _ClientChatScreenState extends State<ClientChatScreen> {
   final _msgCtrl = TextEditingController();
+  final AudioRecorder _recorder = AudioRecorder();
+  final AudioPlayer _audioPlayer = AudioPlayer();
+
   String _myId = 'client';
+  String _myName = 'عميل';
+  bool _isRecording = false;
+  bool _isSending = false;
+  String? _playingMsgId;
+
   static const Color kPrimary = Color(0xFF880E4F);
 
   @override
@@ -30,39 +45,113 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
 
   Future<void> _loadUser() async {
     final prefs = await SharedPreferences.getInstance();
-    final id = prefs.getString('client_id') ?? prefs.getString('client_phone') ?? 'client';
-    if (mounted) setState(() => _myId = id);
-  }
-
-  CollectionReference get _messagesRef => FirebaseFirestore.instance
-      .collection('orders')
-      .doc(widget.orderId)
-      .collection('messages');
-
-  Future<void> _sendText() async {
-    final text = _msgCtrl.text.trim();
-    if (text.isEmpty) return;
-    _msgCtrl.clear();
-    await ClientHelpers.playClick();
-
-    await _messagesRef.add({
-      'senderId': _myId,
-      'senderRole': 'client',
-      'text': text,
-      'createdAt': FieldValue.serverTimestamp(),
+    if (!mounted) return;
+    setState(() {
+      _myId = prefs.getString('client_id') ?? prefs.getString('client_phone') ?? 'client';
+      _myName = prefs.getString('client_name') ?? 'عميل';
     });
   }
 
-  Future<void> _sendCurrentLocation() async {
-    final pos = await ClientHelpers.getCurrentPositionSafe();
-    if (pos == null) return;
-    _msgCtrl.text = 'موقعي الحالي: ${pos.latitude}, ${pos.longitude}';
-    await _sendText();
+  CollectionReference get _messagesRef =>
+      FirebaseFirestore.instance.collection(widget.chatDocPath);
+
+  Future<void> _sendMessage({
+    String? text,
+    String? imageBase64,
+    String? audioBase64,
+  }) async {
+    final cleanText = (text ?? _msgCtrl.text).trim();
+    if (cleanText.isEmpty && imageBase64 == null && audioBase64 == null) return;
+
+    if (text == null) _msgCtrl.clear();
+    setState(() => _isSending = true);
+    await ClientHelpers.playClick();
+
+    try {
+      await _messagesRef.add({
+        'senderId': _myId,
+        'senderName': _myName,
+        'senderRole': 'client',
+        'text': cleanText,
+        'imageBase64': imageBase64,
+        'audioBase64': audioBase64,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
   }
 
+  Future<void> _pickAndSendImage(ImageSource source) async {
+    final picked = await ImagePicker().pickImage(
+      source: source,
+      imageQuality: 45,
+      maxWidth: 700,
+    );
+    if (picked == null) return;
+    final bytes = await File(picked.path).readAsBytes();
+    await _sendMessage(imageBase64: base64Encode(bytes));
+  }
+
+  Future<void> _toggleRecordVoice() async {
+    if (_isRecording) {
+      final path = await _recorder.stop();
+      setState(() => _isRecording = false);
+      if (path != null) {
+        final bytes = await File(path).readAsBytes();
+        if (bytes.isNotEmpty) {
+          await _sendMessage(audioBase64: base64Encode(bytes));
+        }
+      }
+    } else {
+      if (await _recorder.hasPermission()) {
+        final dir = await getTemporaryDirectory();
+        final filePath = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+        await _recorder.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: filePath);
+        setState(() => _isRecording = true);
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('يرجى السماح بصلاحية الميكروفون للتسجيل الصوتي')),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _playVoice(String msgId, String audioBase64) async {
+    try {
+      if (_playingMsgId == msgId) {
+        await _audioPlayer.stop();
+        setState(() => _playingMsgId = null);
+        return;
+      }
+      final bytes = base64Decode(audioBase64);
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/play_$msgId.m4a');
+      await file.writeAsBytes(bytes);
+      setState(() => _playingMsgId = msgId);
+      await _audioPlayer.play(DeviceFileSource(file.path));
+      _audioPlayer.onPlayerComplete.listen((_) {
+        if (mounted) setState(() => _playingMsgId = null);
+      });
+    } catch (_) {
+      if (mounted) setState(() => _playingMsgId = null);
+    }
+  }
+
+  Future<void> _sendMyLocation() async {
+    final pos = await ClientHelpers.getCurrentPositionSafe();
+    if (pos == null) return;
+    await _sendMessage(
+      text: 'موقعي الحالي:\nhttps://google.com{pos.latitude},${pos.longitude}',
+    );
+  }
   @override
   void dispose() {
     _msgCtrl.dispose();
+    _recorder.dispose();
+    _audioPlayer.dispose();
     super.dispose();
   }
 
@@ -80,7 +169,7 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
             IconButton(
               icon: const Icon(Icons.my_location),
               tooltip: 'إرسال موقعي الحالي',
-              onPressed: _sendCurrentLocation,
+              onPressed: _sendMyLocation,
             ),
           ],
         ),
@@ -96,7 +185,7 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
                   final docs = snap.data!.docs;
                   if (docs.isEmpty) {
                     return const Center(
-                      child: Text('ابدأ المحادثة الآن...', style: TextStyle(color: Colors.black54)),
+                      child: Text('ابدأ المحادثة بالنص أو الصورة أو الصوت...', style: TextStyle(color: Colors.black54)),
                     );
                   }
                   return ListView.builder(
@@ -104,9 +193,13 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
                     padding: const EdgeInsets.all(12),
                     itemCount: docs.length,
                     itemBuilder: (_, i) {
-                      final m = docs[i].data() as Map<String, dynamic>;
+                      final d = docs[i];
+                      final m = d.data() as Map<String, dynamic>;
                       final isMe = m['senderId'] == _myId || m['senderRole'] == 'client';
                       final String txt = (m['text'] ?? '').toString();
+                      final String? imgB64 = m['imageBase64'];
+                      final String? audB64 = m['audioBase64'];
+                      final bool isPlaying = _playingMsgId == d.id;
 
                       return Align(
                         alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
@@ -114,19 +207,56 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
                           margin: const EdgeInsets.symmetric(vertical: 4),
                           padding: const EdgeInsets.all(10),
                           constraints: BoxConstraints(
-                            maxWidth: MediaQuery.of(context).size.width * 0.75,
+                            maxWidth: MediaQuery.of(context).size.width * 0.76,
                           ),
                           decoration: BoxDecoration(
                             color: isMe ? kPrimary : Colors.white,
                             borderRadius: BorderRadius.circular(14),
                             boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 3)],
                           ),
-                          child: Text(
-                            txt,
-                            style: TextStyle(
-                              color: isMe ? Colors.white : Colors.black87,
-                              fontSize: 14,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (imgB64 != null && imgB64.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 6),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Image.memory(base64Decode(imgB64), fit: BoxFit.cover),
+                                  ),
+                                ),
+                              if (audB64 != null && audB64.isNotEmpty)
+                                InkWell(
+                                  onTap: () => _playVoice(d.id, audB64),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        isPlaying ? Icons.stop_circle : Icons.play_circle_fill,
+                                        color: isMe ? Colors.white : kPrimary,
+                                        size: 32,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        isPlaying ? 'جاري التشغيل...' : 'رسالة صوتية (اضغط للاستماع)',
+                                        style: TextStyle(
+                                          color: isMe ? Colors.white : Colors.black87,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              if (txt.isNotEmpty)
+                                Text(
+                                  txt,
+                                  style: TextStyle(
+                                    color: isMe ? Colors.white : Colors.black87,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       );
@@ -135,17 +265,47 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
                 },
               ),
             ),
+            if (_isSending) const LinearProgressIndicator(color: kPrimary),
+            if (_isRecording)
+              Container(
+                width: double.infinity,
+                color: Colors.red.shade700,
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 14),
+                child: const Text(
+                  'جاري تسجيل الصوت... اضغط على المايك مرة أخرى للإرسال',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                ),
+              ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
               color: Colors.white,
               child: SafeArea(
                 child: Row(
                   children: [
+                    IconButton(
+                      icon: const Icon(Icons.camera_alt, color: kPrimary),
+                      tooltip: 'تصوير بالكاميرا',
+                      onPressed: _isSending ? null : () => _pickAndSendImage(ImageSource.camera),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.photo, color: kPrimary),
+                      tooltip: 'اختيار صورة',
+                      onPressed: _isSending ? null : () => _pickAndSendImage(ImageSource.gallery),
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        _isRecording ? Icons.stop_circle : Icons.mic,
+                        color: _isRecording ? Colors.red : kPrimary,
+                        size: 26,
+                      ),
+                      tooltip: 'تسجيل صوتي',
+                      onPressed: _isSending ? null : _toggleRecordVoice,
+                    ),
                     Expanded(
                       child: TextField(
                         controller: _msgCtrl,
                         decoration: InputDecoration(
-                          hintText: 'اكتب رسالتك هنا...',
+                          hintText: 'اكتب رسالة...',
                           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                           filled: true,
                           fillColor: Colors.grey.shade100,
@@ -156,12 +316,12 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
                     CircleAvatar(
                       backgroundColor: kPrimary,
                       child: IconButton(
                         icon: const Icon(Icons.send, color: Colors.white, size: 18),
-                        onPressed: _sendText,
+                        onPressed: _isSending ? null : () => _sendMessage(),
                       ),
                     ),
                   ],
