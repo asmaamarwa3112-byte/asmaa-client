@@ -229,11 +229,24 @@ class ClientHelpers {
     }
   }
 
-  static Future<void> openGoogleMapsTrack(double lat, double lng) async {
-    final uri = Uri.parse('https://google.com');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    static Future<void> openGoogleMapsPicker() async {
+    final geoUri = Uri.parse('geo:30.0444,31.2357?q=');
+    if (await canLaunchUrl(geoUri)) {
+      await launchUrl(geoUri, mode: LaunchMode.externalApplication);
+      return;
     }
+    final webUri = Uri.parse('https://google.com');
+    await launchUrl(webUri, mode: LaunchMode.externalApplication);
+  }
+
+  static Future<void> openGoogleMapsTrack(double lat, double lng) async {
+    final geoUri = Uri.parse('geo:$lat,$lng?q=$lat,$lng');
+    if (await canLaunchUrl(geoUri)) {
+      await launchUrl(geoUri, mode: LaunchMode.externalApplication);
+      return;
+    }
+    final webUri = Uri.parse('https://google.com');
+    await launchUrl(webUri, mode: LaunchMode.externalApplication);
   }
 
   static Future<void> openWhatsApp(String phone, String text) async {
@@ -241,19 +254,8 @@ class ClientHelpers {
     if (clean.startsWith('01')) clean = '2$clean';
     final encoded = Uri.encodeComponent(text);
     final url = clean.isEmpty
-        ? 'https://wa.me'
-        : 'https://wa.me';
+        ? 'https://whatsapp.com'
+        : 'https://whatsapp.com';
     final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
-
-  static Future<void> callPhone(String phone) async {
-    final clean = phone.replaceAll(RegExp(r'[^0-9+]'), '');
-    final uri = Uri.parse('tel:$clean');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    }
-  }
-}
