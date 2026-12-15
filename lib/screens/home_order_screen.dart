@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
 import 'client_auth_screen.dart';
@@ -28,6 +30,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   String _selectedCategoryName = 'مطاعم';
   String _vehicleType = 'bike';
   String _paymentMethod = 'cash';
+  String _itemsBudgetRange = 'أقل من 150 ج';
   String _selectedStoreId = '';
   String _selectedStoreName = '';
 
@@ -52,6 +55,19 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   bool _isSubmitting = false;
   bool _isLocating = false;
 
+  // إعدادات المدير اللحظية (الذروة/المطر، الأقسام المقفولة، الإرشادات، الواتساب)
+  bool _isSurgeActive = false;
+  String _surgeReason = 'وقت الذروة';
+  double _surgePercent = 0.0;
+  List<String> _disabledCategories = [];
+  List<String> _disabledVehicles = [];
+  String _adminBroadcast = '';
+  String _instructionsText = '1. حدد موقعك بدقة أو شاركه من خرائط جوجل.\n2. احتفظ بكود التسليم (PIN) لتسليمه للكابتن عند الاستلام.\n3. يمكنك إلغاء الطلب مجاناً خلال أول 5 دقائق.';
+  String _aboutText = 'منصة أسماء المصطفى للتوصيل السريع والمشاوير الآمنة والشحن في جميع أنحاء جمهورية مصر العربية.';
+  List<Map<String, dynamic>> _whatsappNumbers = [
+    {'label': 'خدمة العملاء الرئيسية', 'phone': '01275232580'}
+  ];
+
   String? _orderPhotoBase64;
   List<Map<String, dynamic>> _savedAddresses = [];
   bool _banotaVerified = false;
@@ -63,19 +79,143 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
   Timer? _countdownTimer;
   StreamSubscription<QuerySnapshot>? _orderStatusSub;
+  StreamSubscription? _shareSub;
   String _lastNotifiedStatus = '';
 
   @override
   void initState() {
     super.initState();
+    _initMasterConfigListener();
     _initClientAndLocation();
-    _checkForceUpdate();
+    _initIncomingShareListener();
     _cleanupExpiredPendingOrders();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && _tabIndex == 1) setState(() {});
     });
   }
 
+  void _initMasterConfigListener() {
+    FirebaseFirestore.instance.collection('app_config').doc('master').snapshots().listen((doc) {
+      if (!doc.exists || !mounted) return;
+      final cfg = doc.data()!;
+      const int currentBuild = 4;
+      final int minBuild = ((cfg['clientMinBuild'] ?? 1) as num).toInt();
+      final String updateUrl = (cfg['clientUpdateUrl'] ?? '').toString();
+
+      final rawWaList = cfg['supportWhatsappList'];
+      final List<Map<String, dynamic>> parsedWa = [];
+      if (rawWaList is List && rawWaList.isNotEmpty) {
+        for (final item in rawWaList) {
+          if (item is Map) {
+            parsedWa.add({
+              'label': (item['label'] ?? 'دعم أسماء المصطفى').toString(),
+              'phone': (item['phone'] ?? '01275232580').toString(),
+            });
+          }
+        }
+      }
+      if (parsedWa.isEmpty) {
+        final singleWa = (cfg['supportWhatsapp'] ?? cfg['whatsappPhone'] ?? '01275232580').toString();
+        parsedWa.add({'label': 'خدمة عملاء أسماء المصطفى', 'phone': singleWa.isEmpty ? '01275232580' : singleWa});
+      }
+
+      setState(() {
+        _isSurgeActive = cfg['isSurgeActive'] == true;
+        _surgeReason = (cfg['surgeReason'] ?? 'وقت الذروة / المطر').toString();
+        _surgePercent = ((cfg['surgePercent'] ?? 0) as num).toDouble();
+        _disabledCategories = List<String>.from(cfg['disabledCategories'] ?? []);
+        _disabledVehicles = List<String>.from(cfg['disabledVehicles'] ?? []);
+        _adminBroadcast = (cfg['adminBroadcast'] ?? '').toString();
+        if ((cfg['instructionsText'] ?? '').toString().isNotEmpty) {
+          _instructionsText = cfg['instructionsText'].toString();
+        }
+        if ((cfg['aboutText'] ?? '').toString().isNotEmpty) {
+          _aboutText = cfg['aboutText'].toString();
+        }
+        _whatsappNumbers = parsedWa;
+      });
+      _recalculateTrip();
+
+      if (currentBuild < minBuild && updateUrl.isNotEmpty) {
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: AlertDialog(
+              title: const Text('تحديث جديد متاح'),
+              content: const Text('يتوفر إصدار جديد من تطبيق عميل أسماء المصطفى، يرجى التحديث الآن للمتابعة.'),
+              actions: [
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
+                  onPressed: () => ClientHelpers.openWhatsApp('SHARE_ONLY', updateUrl),
+                  child: const Text('تحديث الآن'),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+    });
+  }
+
+  /// استقبال المشاركة المباشرة من خرائط جوجل بدون خروج التطبيق
+  void _initIncomingShareListener() {
+    _shareSub = ReceiveSharingIntent.instance.getMediaStream().listen((files) {
+      if (files.isNotEmpty) {
+        _handleSharedGoogleMapsText(files.first.path);
+      }
+    }, onError: (_) {});
+
+    ReceiveSharingIntent.instance.getInitialMedia().then((files) {
+      if (files.isNotEmpty) {
+        _handleSharedGoogleMapsText(files.first.path);
+        ReceiveSharingIntent.instance.reset();
+      }
+    });
+  }
+
+  Future<void> _handleSharedGoogleMapsText(String sharedText) async {
+    if (sharedText.trim().isEmpty || !mounted) return;
+    final firstLine = sharedText.split('\n').first.trim();
+    final parsed = await ClientHelpers.parseGoogleMapsLink(sharedText, fallbackPlaceName: firstLine);
+    if (parsed == null || !mounted) {
+      _snack('لم نتمكن من قراءة الإحداثيات من الرابط المشارك، جرب كتابة اسم المكان', isError: true);
+      return;
+    }
+    final addr = await ClientHelpers.getAddressFromLatLng(parsed.latitude, parsed.longitude);
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('تم استلام الموقع من خرائط جوجل', style: TextStyle(color: kPrimary)),
+          content: Text('المكان: $addr\n\nتريد تعيينه كـ:'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                _applyPickedPoint('pickup', parsed, addr);
+                Navigator.pop(ctx);
+                _snack('تم تعيينه كنقطة انطلاق / استلام');
+              },
+              child: const Text('نقطة انطلاق / استلام'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
+              onPressed: () {
+                _applyPickedPoint('dropoff', parsed, addr);
+                Navigator.pop(ctx);
+                _snack('تم تعيينه كنقطة وصول / تسليم');
+              },
+              child: const Text('نقطة وصول / تسليم'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   Future<void> _cleanupExpiredPendingOrders() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -96,36 +236,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             'hiddenByClient': true,
           });
         }
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _checkForceUpdate() async {
-    try {
-      const int currentBuild = 3;
-      final doc = await FirebaseFirestore.instance.collection('app_config').doc('master').get();
-      final cfg = doc.data() ?? {};
-      final int minBuild = ((cfg['clientMinBuild'] ?? 1) as num).toInt();
-      final String updateUrl = (cfg['clientUpdateUrl'] ?? '').toString();
-      if (currentBuild < minBuild && updateUrl.isNotEmpty && mounted) {
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => Directionality(
-            textDirection: TextDirection.rtl,
-            child: AlertDialog(
-              title: const Text('تحديث جديد متاح'),
-              content: const Text('يتوفر إصدار جديد من تطبيق عميل أسماء المصطفى، يرجى التحديث الآن للمتابعة.'),
-              actions: [
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
-                  onPressed: () => ClientHelpers.openWhatsApp('', updateUrl),
-                  child: const Text('تحديث الآن'),
-                ),
-              ],
-            ),
-          ),
-        );
       }
     } catch (_) {}
   }
@@ -202,6 +312,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     }
     if (mounted) setState(() => _isLocating = false);
   }
+
   Future<void> _recalculateTrip() async {
     if (_pickupLatLng == null || _dropoffLatLng == null) return;
     final res = await ClientHelpers.calculateFullTripRoute(
@@ -248,6 +359,11 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       final double perKm = ((cfg['normalPerKm'] ?? cfg['perKmRate'] ?? 3) as num).toDouble();
       final extra = dist > freeKm ? (dist - freeKm) : 0.0;
       fee = (base + (extra * perKm)).ceilToDouble();
+    }
+
+    // تطبيق نسبة زيادة وقت الذروة / المطر من المدير
+    if (_isSurgeActive && _surgePercent > 0) {
+      fee = (fee * (1 + (_surgePercent / 100))).ceilToDouble();
     }
 
     if (mounted) {
@@ -449,14 +565,14 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                     icon: const Icon(Icons.map),
-                    label: const Text('1. افتح تطبيق خرائط جوجل وانسخ الرابط'),
+                    label: const Text('1. افتح تطبيق خرائط جوجل (للمشاركة أو النسخ)'),
                     onPressed: () => ClientHelpers.openGoogleMapsPicker(),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: linkCtrl,
                     decoration: InputDecoration(
-                      labelText: '2. الصق رابط الموقع من خرائط جوجل هنا',
+                      labelText: '2. الصق رابط خرائط جوجل هنا (اختياري لو كتبت الاسم)',
                       border: const OutlineInputBorder(),
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.paste, color: kPrimary),
@@ -471,7 +587,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   TextField(
                     controller: manualAddrCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'وصف العنوان (مثال: شارع التحرير بجوار الصيدلية)',
+                      labelText: 'اسم المكان / الشارع (مثال: ميدان التحرير، السيدة زينب)',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -483,9 +599,12 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 13),
                     ),
                     onPressed: () async {
-                      final parsed = await ClientHelpers.parseGoogleMapsLink(linkCtrl.text);
+                      final parsed = await ClientHelpers.parseGoogleMapsLink(
+                        linkCtrl.text,
+                        fallbackPlaceName: manualAddrCtrl.text,
+                      );
                       if (parsed == null) {
-                        _snack('يرجى نسخ ولصق رابط صحيح من خرائط جوجل', isError: true);
+                        _snack('يرجى لصق رابط صحيح أو كتابة اسم المكان/الشارع بوضوح', isError: true);
                         return;
                       }
                       final addr = manualAddrCtrl.text.trim().isNotEmpty
@@ -799,6 +918,9 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'categoryName': _selectedCategoryName,
         'vehicleType': _vehicleType,
         'paymentMethod': _paymentMethod,
+        'itemsBudgetRange': _selectedType == 'normal' ? _itemsBudgetRange : '',
+        'isSurgeOrder': _isSurgeActive,
+        'surgeReason': _isSurgeActive ? _surgeReason : '',
         'storeId': _selectedStoreId,
         'storeName': _selectedStoreName,
         'requiredGender': _selectedType == 'banota' ? 'female' : 'any',
@@ -842,6 +964,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   void dispose() {
     _countdownTimer?.cancel();
     _orderStatusSub?.cancel();
+    _shareSub?.cancel();
     _homeScrollCtrl.dispose();
     _detailsCtrl.dispose();
     _pickupAddrCtrl.dispose();
@@ -917,6 +1040,31 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
         children: [
+          // إعلان الإدارة المتحرك (لو المدير كاتب رسالة)
+          if (_adminBroadcast.isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.amber.shade100,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.amber.shade400),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.campaign, color: kPrimary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _adminBroadcast,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: kPrimary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+
           // شريط عنوان التوصيل التلقائي
           Container(
             padding: const EdgeInsets.all(12),
@@ -1016,13 +1164,17 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
           const SizedBox(height: 12),
 
-          // شبكة الأقسام الأنيقة (بدون تكرار + فتح متاجر B2B)
+          // شبكة الأقسام (تحترم قفل أي قسم من تطبيق المدير لحظياً)
           StreamBuilder<QuerySnapshot>(
             stream: FirebaseFirestore.instance.collection('categories').where('isActive', isEqualTo: true).snapshots(),
             builder: (context, snap) {
-              final baseNames = baseCategories.map((e) => e['name']).toSet();
+              final activeBase = baseCategories.where((c) => !_disabledCategories.contains(c['name'])).toList();
+              final baseNames = activeBase.map((e) => e['name']).toSet();
               final extraCats = (snap.data?.docs ?? [])
-                  .where((d) => !baseNames.contains((d['name'] ?? '').toString()))
+                  .where((d) {
+                    final nm = (d['name'] ?? '').toString();
+                    return !baseNames.contains(nm) && !_disabledCategories.contains(nm);
+                  })
                   .map((d) => {
                         'type': 'normal',
                         'name': (d['name'] ?? '').toString(),
@@ -1031,7 +1183,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         'color': kPrimary,
                       })
                   .toList();
-              final allCats = [...baseCategories, ...extraCats];
+              final allCats = [...activeBase, ...extraCats];
 
               return GridView.builder(
                 shrinkWrap: true,
@@ -1110,6 +1262,31 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
           const SizedBox(height: 10),
 
+          // شارة وقت الذروة أو المطر لو مفعلة من المدير
+          if (_isSurgeActive) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: const EdgeInsets.only(bottom: 8),
+              decoration: BoxDecoration(
+                color: Colors.deepOrange.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.deepOrange),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.thunderstorm, color: Colors.deepOrange, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'تسعيرة $_surgeReason مفعلة حالياً (+${_surgePercent.toInt()}%) لضمان سرعة توافر الكباتن.',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Colors.deepOrange.shade900),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
           // شارة نطاق الزون
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1180,68 +1357,76 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             ),
           ],
 
+          // اختيار نوع المركبة للمشاوير (يحترم التخصصات المقفولة من المدير)
           if (isRideOrBanota) ...[
             const SizedBox(height: 10),
             Row(
               children: [
-                Expanded(
-                  child: ChoiceChip(
-                    label: const Center(child: Text('موتوسيكل / سكوتر')),
-                    selected: _vehicleType == 'bike',
-                    selectedColor: kPrimary,
-                    labelStyle: TextStyle(color: _vehicleType == 'bike' ? Colors.white : Colors.black),
-                    onSelected: (_) {
-                      setState(() => _vehicleType = 'bike');
-                      _recalculateTrip();
-                    },
+                if (!_disabledVehicles.contains('bike'))
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('موتوسيكل / سكوتر')),
+                      selected: _vehicleType == 'bike',
+                      selectedColor: kPrimary,
+                      labelStyle: TextStyle(color: _vehicleType == 'bike' ? Colors.white : Colors.black),
+                      onSelected: (_) {
+                        setState(() => _vehicleType = 'bike');
+                        _recalculateTrip();
+                      },
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ChoiceChip(
-                    label: const Center(child: Text('سيارة مكيفة')),
-                    selected: _vehicleType == 'car',
-                    selectedColor: kPrimary,
-                    labelStyle: TextStyle(color: _vehicleType == 'car' ? Colors.white : Colors.black),
-                    onSelected: (_) {
-                      setState(() => _vehicleType = 'car');
-                      _recalculateTrip();
-                    },
+                if (!_disabledVehicles.contains('bike') && !_disabledVehicles.contains('car'))
+                  const SizedBox(width: 8),
+                if (!_disabledVehicles.contains('car'))
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('سيارة مكيفة')),
+                      selected: _vehicleType == 'car',
+                      selectedColor: kPrimary,
+                      labelStyle: TextStyle(color: _vehicleType == 'car' ? Colors.white : Colors.black),
+                      onSelected: (_) {
+                        setState(() => _vehicleType = 'car');
+                        _recalculateTrip();
+                      },
+                    ),
                   ),
-                ),
               ],
             ),
           ],
 
+          // اختيار نوع المركبة للشحن (يحترم التخصصات المقفولة من المدير)
           if (isShipping) ...[
             const SizedBox(height: 10),
             Row(
               children: [
-                Expanded(
-                  child: ChoiceChip(
-                    label: const Center(child: Text('تروسيكل نقل')),
-                    selected: _vehicleType == 'tricycle',
-                    selectedColor: kPrimary,
-                    labelStyle: TextStyle(color: _vehicleType == 'tricycle' ? Colors.white : Colors.black),
-                    onSelected: (_) {
-                      setState(() => _vehicleType = 'tricycle');
-                      _recalculateTrip();
-                    },
+                if (!_disabledVehicles.contains('tricycle'))
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('تروسيكل نقل')),
+                      selected: _vehicleType == 'tricycle',
+                      selectedColor: kPrimary,
+                      labelStyle: TextStyle(color: _vehicleType == 'tricycle' ? Colors.white : Colors.black),
+                      onSelected: (_) {
+                        setState(() => _vehicleType = 'tricycle');
+                        _recalculateTrip();
+                      },
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ChoiceChip(
-                    label: const Center(child: Text('عربية نقل / ربع نقل')),
-                    selected: _vehicleType == 'truck',
-                    selectedColor: kPrimary,
-                    labelStyle: TextStyle(color: _vehicleType == 'truck' ? Colors.white : Colors.black),
-                    onSelected: (_) {
-                      setState(() => _vehicleType = 'truck');
-                      _recalculateTrip();
-                    },
+                if (!_disabledVehicles.contains('tricycle') && !_disabledVehicles.contains('truck'))
+                  const SizedBox(width: 8),
+                if (!_disabledVehicles.contains('truck'))
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('عربية نقل / ربع نقل')),
+                      selected: _vehicleType == 'truck',
+                      selectedColor: kPrimary,
+                      labelStyle: TextStyle(color: _vehicleType == 'truck' ? Colors.white : Colors.black),
+                      onSelected: (_) {
+                        setState(() => _vehicleType = 'truck');
+                        _recalculateTrip();
+                      },
+                    ),
                   ),
-                ),
               ],
             ),
           ],
@@ -1339,6 +1524,26 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             ),
           ),
 
+          // نطاق سعر المشتريات المتوقع للطلبات التجارية
+          if (_selectedType == 'normal') ...[
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: _itemsBudgetRange,
+              decoration: InputDecoration(
+                labelText: 'تكلفة المشتريات المتوقعة (لضمان توافر كاش مع الكابتن)',
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              items: ['أقل من 150 ج', 'من 150 إلى 400 ج', 'أكثر من 400 ج']
+                  .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => _itemsBudgetRange = v);
+              },
+            ),
+          ],
+
           const SizedBox(height: 10),
 
           TextField(
@@ -1367,7 +1572,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
           const SizedBox(height: 8),
 
-          // زر تصوير روشتة / أوردر (بدون جدولة)
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(double.infinity, 44),
@@ -1393,7 +1597,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
           const SizedBox(height: 10),
 
-          // طريقة الدفع: كاش فقط أو تحويل للمندوب
           Row(
             children: [
               Expanded(
@@ -1478,7 +1681,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
           const SizedBox(height: 14),
 
-          // زر تأكيد وإرسال الطلب الآن + بجانبه زر إلغاء
           Row(
             children: [
               Expanded(
@@ -1521,7 +1723,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     );
   }
 
-  // ==================== التبويب 2: السلة والطلب النشط ====================
+  // ==================== التبويب 2: السلة والطلب النشط (Timeline + QR + SOS + 122) ====================
   Widget _buildCartAndActiveTab() {
     return RefreshIndicator(
       color: kPrimary,
@@ -1614,6 +1816,41 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                             ),
                         ],
                       ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            _stepBadge('تم الإرسال', true),
+                            _stepBadge('تم القبول', st != 'pending'),
+                            _stepBadge('في الطريق', st == 'in_progress' || st == 'arrived_client'),
+                            _stepBadge('وصل عندك', st == 'arrived_client'),
+                          ],
+                        ),
+                      ),
+                      if (pinStr.isNotEmpty) ...[
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.grey.shade300),
+                            ),
+                            child: Column(
+                              children: [
+                                QrImageView(
+                                  data: 'ASMAA_ORDER:${doc.id}:$pinStr',
+                                  version: QrVersions.auto,
+                                  size: 95,
+                                ),
+                                const Text('امسح الكود عند الاستلام', style: TextStyle(fontSize: 10, color: Colors.black54)),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       const Divider(),
                       Text('من: ${o['pickupAddress'] ?? ''}', style: const TextStyle(fontSize: 12.5)),
                       if ((o['stopAddress'] ?? '').toString().isNotEmpty)
@@ -1625,10 +1862,40 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.green),
                       ),
                       if ((o['driverName'] ?? '').toString().isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          'الكابتن: ${o['driverName']} (${o['driverPhone'] ?? ''})',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 22,
+                                backgroundColor: kPrimary,
+                                backgroundImage: (o['driverPhotoBase64'] ?? '').toString().isNotEmpty
+                                    ? MemoryImage(base64Decode(o['driverPhotoBase64']))
+                                    : null,
+                                child: (o['driverPhotoBase64'] ?? '').toString().isEmpty
+                                    ? const Icon(Icons.person, color: Colors.white)
+                                    : null,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('الكابتن: ${o['driverName']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                    Text(
+                                      'الهاتف: ${o['driverPhone'] ?? ''} ${(o['driverPlate'] ?? '').toString().isNotEmpty ? '| لوحة: ${o['driverPlate']}' : ''}',
+                                      style: const TextStyle(fontSize: 11.5, color: Colors.black54),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                       const SizedBox(height: 12),
@@ -1693,7 +1960,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                               label: const Text('مشاركة الرحلة واتساب'),
                               onPressed: () {
                                 ClientHelpers.openWhatsApp(
-                                  '',
+                                  'SHARE_ONLY',
                                   'أتابع رحلتي الآن مع أسماء المصطفى:\nالكابتن: ${o['driverName'] ?? ''}\nهاتف الكابتن: ${o['driverPhone'] ?? ''}\nمن: ${o['pickupAddress']}\nإلى: ${o['dropoffAddress']}',
                                 );
                               },
@@ -1702,7 +1969,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                             ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade900, foregroundColor: Colors.white),
                               icon: const Icon(Icons.sos, size: 18),
-                              label: const Text('استغاثة SOS'),
+                              label: const Text('استغاثة SOS / 122'),
                               onPressed: () async {
                                 final pos = await ClientHelpers.getCurrentPositionSafe();
                                 await FirebaseFirestore.instance.collection('sos_alerts').add({
@@ -1717,7 +1984,26 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                   'createdAt': FieldValue.serverTimestamp(),
                                   'resolved': false,
                                 });
-                                _snack('تم إرسال استغاثة عاجلة للإدارة بموقعك الحي!', isError: true);
+                                if (!mounted) return;
+                                showDialog(
+                                  context: context,
+                                  builder: (ctx) => Directionality(
+                                    textDirection: TextDirection.rtl,
+                                    child: AlertDialog(
+                                      title: const Text('تم إرسال استغاثة عاجلة للإدارة!', style: TextStyle(color: Colors.red)),
+                                      content: const Text('تم إرسال موقعك الحي لغرفة طوارئ أسماء المصطفى فوراً. هل تريد الاتصال بشرطة النجدة 122؟'),
+                                      actions: [
+                                        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+                                        ElevatedButton.icon(
+                                          style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                                          icon: const Icon(Icons.call),
+                                          label: const Text('اتصال بالنجدة 122'),
+                                          onPressed: () => ClientHelpers.callPhone('122'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
                               },
                             ),
                           OutlinedButton.icon(
@@ -1749,7 +2035,28 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     );
   }
 
-  // ==================== التبويب 3: طلباتي (الإحصائيات والتاريخ + حذف من العميل فقط) ====================
+  Widget _stepBadge(String label, bool active) {
+    return Column(
+      children: [
+        CircleAvatar(
+          radius: 10,
+          backgroundColor: active ? Colors.green : Colors.grey.shade300,
+          child: Icon(active ? Icons.check : Icons.circle, size: 12, color: Colors.white),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: active ? FontWeight.bold : FontWeight.normal,
+            color: active ? Colors.green.shade800 : Colors.grey,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ==================== التبويب 3: طلباتي ====================
   Widget _buildOrdersHistoryTab() {
     return RefreshIndicator(
       color: kPrimary,
@@ -1885,7 +2192,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     );
   }
 
-  // ==================== التبويب 4: حسابي والعروض والنقاط ====================
+  // ==================== التبويب 4: حسابي والعروض + QR + الإرشادات وحول أسماء المصطفى ====================
   Widget _buildAccountAndOffersTab() {
     return RefreshIndicator(
       color: kPrimary,
@@ -1934,25 +2241,47 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
           ),
           const SizedBox(height: 14),
           Card(
-            child: ListTile(
-              leading: const Icon(Icons.card_giftcard, color: kPrimary, size: 30),
-              title: Text('كود الدعوة الخاص بك: $_referralCode', style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: const Text('شارك الكود مع أصدقائك واكسب نقاط مكافآت مع أول طلب لهم'),
-              trailing: IconButton(
-                icon: const Icon(Icons.share, color: kPrimary),
-                onPressed: () {
-                  ClientHelpers.openWhatsApp(
-                    '',
-                    'حمل تطبيق عميل أسماء المصطفى للتوصيل والمشاوير واستخدم كود الدعوة الخاص بي ($_referralCode) للحصول على خصم فوري!',
-                  );
-                },
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  QrImageView(
+                    data: 'ASMAA_REFERRAL:$_referralCode',
+                    version: QrVersions.auto,
+                    size: 75,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('كود الدعوة: $_referralCode', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'امسح الـ QR Code أو شارك الكود مع أصدقائك واكسب نقاط مكافآت',
+                          style: TextStyle(fontSize: 11.5, color: Colors.black54),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.share, color: kPrimary),
+                    onPressed: () {
+                      ClientHelpers.openWhatsApp(
+                        'SHARE_ONLY',
+                        'حمل تطبيق عميل أسماء المصطفى للتوصيل والمشاوير واستخدم كود الدعوة الخاص بي ($_referralCode) للحصول على خصم فوري!',
+                      );
+                    },
+                  ),
+                ],
               ),
             ),
           ),
+
           Card(
             child: ListTile(
               leading: const Icon(Icons.support_agent, color: kPrimary, size: 30),
-              title: const Text('شات الدعم المباشر مع الإدارة', style: const TextStyle(fontWeight: FontWeight.bold)),
+              title: const Text('شات الدعم المباشر مع الإدارة', style: TextStyle(fontWeight: FontWeight.bold)),
               subtitle: const Text('تواصل بالصوت والصورة والنص مع خدمة العملاء'),
               trailing: const Icon(Icons.arrow_forward_ios, size: 16),
               onTap: () {
@@ -1968,20 +2297,100 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               },
             ),
           ),
+
           Card(
             child: ListTile(
               leading: const Icon(Icons.chat, color: Colors.green, size: 30),
-              title: const Text('تواصل معنا عبر واتساب', style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: const Text('للشكاوى والمقترحات السريعة'),
+              title: const Text('تواصل معنا عبر واتساب', style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text('خدمة العملاء (${_whatsappNumbers.first['phone']})'),
               trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-              onTap: () async {
-                final cfg = await FirebaseFirestore.instance.collection('app_config').doc('master').get();
-                final phone = (cfg.data()?['supportWhatsapp'] ?? '201000000000').toString();
-                ClientHelpers.openWhatsApp(phone, 'مرحباً إدارة أسماء المصطفى، معكم العميل $_clientName');
+              onTap: () {
+                if (_whatsappNumbers.length == 1) {
+                  ClientHelpers.openWhatsApp(
+                    _whatsappNumbers.first['phone'].toString(),
+                    'مرحباً إدارة أسماء المصطفى، معكم العميل $_clientName',
+                  );
+                } else {
+                  showModalBottomSheet(
+                    context: context,
+                    builder: (ctx) => Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: SafeArea(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: _whatsappNumbers.map((w) {
+                            return ListTile(
+                              leading: const Icon(Icons.chat, color: Colors.green),
+                              title: Text(w['label'].toString()),
+                              subtitle: Text(w['phone'].toString()),
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                ClientHelpers.openWhatsApp(
+                                  w['phone'].toString(),
+                                  'مرحباً إدارة أسماء المصطفى، معكم العميل $_clientName',
+                                );
+                              },
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ),
+                  );
+                }
               },
             ),
           ),
+
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.menu_book, color: Colors.blue, size: 30),
+              title: const Text('إرشادات الاستخدام', style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('تعليمات ونصائح استخدام التطبيق'),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () {
+                showDialog(
+                  context: context,
+                  builder: (ctx) => Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: AlertDialog(
+                      title: const Text('إرشادات استخدام التطبيق', style: TextStyle(color: kPrimary)),
+                      content: SingleChildScrollView(child: Text(_instructionsText)),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً')),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.info_outline, color: kPrimary, size: 30),
+              title: const Text('حول أسماء المصطفى', style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('نبذة عن المنصة وخدماتنا'),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () {
+                showDialog(
+                  context: context,
+                  builder: (ctx) => Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: AlertDialog(
+                      title: const Text('حول أسماء المصطفى', style: TextStyle(color: kPrimary)),
+                      content: SingleChildScrollView(child: Text(_aboutText)),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+
           const SizedBox(height: 16),
+
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.red,
