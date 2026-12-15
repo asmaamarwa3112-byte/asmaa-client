@@ -6,6 +6,7 @@ import 'client_b2b.dart';
 import 'screens/client_auth_screen.dart';
 import 'screens/home_order_screen.dart';
 import 'utils/client_helpers.dart';
+import 'store_b2b_screen.dart';
 
 const Color kClientPrimary = Color(0xFF880E4F);
 
@@ -63,6 +64,11 @@ class _ClientSplashGateState extends State<ClientSplashGate> {
     await Future.delayed(const Duration(milliseconds: 800));
     final prefs = await SharedPreferences.getInstance();
     final clientId = prefs.getString('client_id');
+    final b2bStoreId = prefs.getString('b2b_store_id') ?? '';
+    if (b2bStoreId.isNotEmpty) {
+    return StoreB2BScreen(storeId: b2bStoreId);
+}
+  
     final b2bStoreId = prefs.getString('b2b_store_id');
     if (!mounted) return;
     if (b2bStoreId != null && b2bStoreId.isNotEmpty) {
