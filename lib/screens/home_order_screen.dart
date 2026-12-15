@@ -923,6 +923,9 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'surgeReason': _isSurgeActive ? _surgeReason : '',
         'storeId': _selectedStoreId,
         'storeName': _selectedStoreName,
+        'isStoreOrder': _selectedStoreId.isNotEmpty,
+        'storeStatus': _selectedStoreId.isNotEmpty ? 'preparing' : 'ready',
+        'isDedicatedB2B': _selectedStoreId.isNotEmpty,
         'requiredGender': _selectedType == 'banota' ? 'female' : 'any',
         'details': _detailsCtrl.text.trim(),
         'pickupAddress': _pickupAddrCtrl.text.trim(),
@@ -1821,7 +1824,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            _stepBadge('تم الإرسال', true),
+                            _stepBadge(o['storeStatus'] == 'preparing' ? 'المتجر يجهز' : 'تم الإرسال', true),
                             _stepBadge('تم القبول', st != 'pending'),
                             _stepBadge('في الطريق', st == 'in_progress' || st == 'arrived_client'),
                             _stepBadge('وصل عندك', st == 'arrived_client'),
