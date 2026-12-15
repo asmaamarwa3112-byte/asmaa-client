@@ -124,7 +124,7 @@ class ClientHelpers {
       });
       final res = await http.get(
         uri,
-        headers: {'User-Agent': 'AsmaaClientApp/5.0'},
+        headers: {'User-Agent': 'AsmaaClientApp/6.0'},
       ).timeout(const Duration(seconds: 7));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -178,38 +178,59 @@ class ClientHelpers {
       RegExp(r'(-?\d{2}\.\d{4,}),\s*(-?\d{2}\.\d{4,})'),
     ];
 
+    LatLng? lastEgyptCoord;
     for (final p in patterns) {
-      final m = p.firstMatch(text);
-      if (m != null) {
+      for (final m in p.allMatches(text)) {
         final lat = double.tryParse(m.group(1)!);
         final lng = double.tryParse(m.group(2)!);
-        if (lat != null && lng != null && lat.abs() <= 90 && lng.abs() <= 180) {
-          return LatLng(lat, lng);
+        if (lat != null &&
+            lng != null &&
+            lat >= 21.5 &&
+            lat <= 32.0 &&
+            lng >= 24.5 &&
+            lng <= 37.0) {
+          lastEgyptCoord = LatLng(lat, lng);
         }
       }
+      if (lastEgyptCoord != null) return lastEgyptCoord;
     }
 
-    final query = fallbackPlaceName.trim();
-    if (query.isNotEmpty) {
-      try {
-        final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
-          'q': query,
-          'format': 'json',
-          'countrycodes': 'eg',
-          'limit': '1',
-        });
-        final res = await http
-            .get(uri, headers: {'User-Agent': 'AsmaaClientApp/5.0'})
-            .timeout(const Duration(seconds: 7));
-        if (res.statusCode == 200) {
-          final list = jsonDecode(res.body) as List;
-          if (list.isNotEmpty) {
-            final lat = double.tryParse(list[0]['lat'].toString());
-            final lng = double.tryParse(list[0]['lon'].toString());
-            if (lat != null && lng != null) return LatLng(lat, lng);
+    final rawQuery = fallbackPlaceName.trim();
+    if (rawQuery.isNotEmpty) {
+      final candidates = <String>[
+        rawQuery,
+        if (rawQuery.contains('،')) rawQuery.split('،').first.trim(),
+        if (rawQuery.contains('-')) rawQuery.split('-').first.trim(),
+      ];
+      for (final q in candidates) {
+        if (q.isEmpty) continue;
+        try {
+          final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
+            'q': '$q مصر',
+            'format': 'json',
+            'countrycodes': 'eg',
+            'limit': '1',
+          });
+          final res = await http
+              .get(uri, headers: {'User-Agent': 'AsmaaClientApp/6.0'})
+              .timeout(const Duration(seconds: 7));
+          if (res.statusCode == 200) {
+            final list = jsonDecode(res.body) as List;
+            if (list.isNotEmpty) {
+              final lat = double.tryParse(list[0]['lat'].toString());
+              final lng = double.tryParse(list[0]['lon'].toString());
+              if (lat != null &&
+                  lng != null &&
+                  lat >= 21.5 &&
+                  lat <= 32.0 &&
+                  lng >= 24.5 &&
+                  lng <= 37.0) {
+                return LatLng(lat, lng);
+              }
+            }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
     }
 
     return null;
