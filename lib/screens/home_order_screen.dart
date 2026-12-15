@@ -204,6 +204,135 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       });
     }
   }
+  Future<void> _openCategoryStoresSheet(String categoryName) async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.72,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.storefront, color: kPrimary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'اختر من متاجر ومطاعم ($categoryName)',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: kPrimary),
+                        ),
+                      ),
+                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: kPrimary,
+                      side: const BorderSide(color: kPrimary),
+                      minimumSize: const Size(double.infinity, 44),
+                    ),
+                    icon: const Icon(Icons.add_location_alt),
+                    label: const Text('اطلب من أي مكان آخر خارج القائمة'),
+                    onPressed: () {
+                      setState(() {
+                        _selectedStoreId = '';
+                        _selectedStoreName = '';
+                      });
+                      Navigator.pop(ctx);
+                      _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+                    },
+                  ),
+                ),
+                const Divider(),
+                Expanded(
+                  child: StreamBuilder<QuerySnapshot>(
+                    stream: FirebaseFirestore.instance
+                        .collection('stores')
+                        .where('isActive', isEqualTo: true)
+                        .snapshots(),
+                    builder: (context, snap) {
+                      if (!snap.hasData) {
+                        return const Center(child: CircularProgressIndicator(color: kPrimary));
+                      }
+                      final allDocs = snap.data!.docs;
+                      final filtered = allDocs.where((d) {
+                        final cat = (d['category'] ?? d['categoryName'] ?? '').toString();
+                        return cat.isEmpty || cat == categoryName;
+                      }).toList();
+
+                      if (filtered.isEmpty) {
+                        return const Center(
+                          child: Text('لا توجد متاجر مسجلة في هذا القسم حالياً، يمكنك الطلب من أي مكان بالزر أعلاه'),
+                        );
+                      }
+
+                      return ListView.separated(
+                        padding: const EdgeInsets.all(12),
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (_, i) {
+                          final doc = filtered[i];
+                          final s = doc.data() as Map<String, dynamic>;
+                          final String name = (s['name'] ?? s['storeName'] ?? 'متجر').toString();
+                          final String addr = (s['address'] ?? '').toString();
+                          final double rating = ((s['rating'] ?? 5.0) as num).toDouble();
+
+                          return Card(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            child: ListTile(
+                              leading: const CircleAvatar(
+                                backgroundColor: kPrimary,
+                                child: Icon(Icons.store, color: Colors.white),
+                              ),
+                              title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                              subtitle: Text('$addr\n⭐ ${rating.toStringAsFixed(1)}', style: const TextStyle(fontSize: 12)),
+                              isThreeLine: true,
+                              trailing: ElevatedButton(
+                                style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
+                                onPressed: () {
+                                  setState(() {
+                                    _selectedStoreId = doc.id;
+                                    _selectedStoreName = name;
+                                    if (addr.isNotEmpty) _pickupAddrCtrl.text = addr;
+                                    if (s['lat'] != null && s['lng'] != null) {
+                                      _pickupLatLng = LatLng(
+                                        (s['lat'] as num).toDouble(),
+                                        (s['lng'] as num).toDouble(),
+                                      );
+                                    }
+                                  });
+                                  Navigator.pop(ctx);
+                                  _recalculateTrip();
+                                  _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+                                  _snack('تم اختيار ($name) كنقطة استلام!');
+                                },
+                                child: const Text('اختيار'),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// نافذة ذكية لتحديد الموقع من خرائط جوجل أو GPS أو العناوين المحفوظة
   Future<void> _pickLocationDialog(String target) async {
@@ -864,6 +993,11 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       }
                     });
                     _recalculateTrip();
+                                        if (_selectedType == 'normal') {
+                      _openCategoryStoresSheet(c['name']);
+                    } else {
+                      _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+                    }
                   },
                   child: Container(
                     padding: const EdgeInsets.all(6),
