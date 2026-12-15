@@ -1,7 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
 import 'client_auth_screen.dart';
@@ -17,15 +19,48 @@ class StoreB2BScreen extends StatefulWidget {
 
 class _StoreB2BScreenState extends State<StoreB2BScreen> {
   static const Color kPrimary = Color(0xFF880E4F);
+  static const Color kAccent = Color(0xFFD81B60);
 
-  final _clientNameCtrl = TextEditingController();
-  final _clientPhoneCtrl = TextEditingController();
-  final _dropoffCtrl = TextEditingController();
-  final _linkCtrl = TextEditingController();
-  final _orderPriceCtrl = TextEditingController();
-  final _detailsCtrl = TextEditingController();
-
+  final _quickNoteCtrl = TextEditingController();
+  String? _receiptPhotoBase64;
   bool _submitting = false;
+
+  StreamSubscription<QuerySnapshot>? _incomingSub;
+  final Set<String> _seenIncomingIds = {};
+  bool _initialLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _listenIncomingClientOrders();
+  }
+
+  void _listenIncomingClientOrders() {
+    _incomingSub = FirebaseFirestore.instance
+        .collection('orders')
+        .where('storeId', isEqualTo: widget.storeId)
+        .where('storeStatus', isEqualTo: 'preparing')
+        .snapshots()
+        .listen((snap) {
+      if (!_initialLoaded) {
+        for (final d in snap.docs) {
+          _seenIncomingIds.add(d.id);
+        }
+        _initialLoaded = true;
+        return;
+      }
+      for (final d in snap.docs) {
+        if (!_seenIncomingIds.contains(d.id)) {
+          _seenIncomingIds.add(d.id);
+          final o = d.data();
+          ClientHelpers.showInstantNotification(
+            'طلب جديد من تطبيق العميل!',
+            'العميل ${o['clientName'] ?? ''} طلب من متجرك الآن - يرجى التجهيز',
+          );
+        }
+      }
+    });
+  }
 
   void _snack(String msg, {bool isError = false}) {
     if (!mounted) return;
@@ -37,93 +72,68 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
     );
   }
 
-  Future<void> _dispatchB2BOrder(Map<String, dynamic> storeData) async {
-    final cName = _clientNameCtrl.text.trim();
-    final cPhone = _clientPhoneCtrl.text.trim();
-    final addr = _dropoffCtrl.text.trim();
-    final double orderVal = double.tryParse(_orderPriceCtrl.text.trim()) ?? 0;
-
-    if (addr.isEmpty) {
-      _snack('يرجى كتابة عنوان العميل للتوصيل', isError: true);
-      return;
-    }
-
+  /// طلب مندوب بضغطة زرار واحدة بدون كتابة (مع صورة اختيارية بالكاميرا)
+  Future<void> _oneTapCallDriver(Map<String, dynamic> storeData) async {
     setState(() => _submitting = true);
     await ClientHelpers.playClick();
 
     try {
-      final double storeLat = ((storeData['lat'] ?? 30.0444) as num).toDouble();
-      final double storeLng = ((storeData['lng'] ?? 31.2357) as num).toDouble();
-
-      LatLng? dropLatLng = await ClientHelpers.parseGoogleMapsLink(
-        _linkCtrl.text,
-        fallbackPlaceName: addr,
-      );
-      dropLatLng ??= LatLng(storeLat + 0.01, storeLng + 0.01);
-
-      final route = await ClientHelpers.calculateFullTripRoute(
-        start: LatLng(storeLat, storeLng),
-        end: dropLatLng,
-      );
-      final double distKm = (route['distanceKm'] ?? 2.0).toDouble();
-      final int durMin = (route['durationMinutes'] ?? 10) as int;
+      final double storeLat =
+          double.tryParse((storeData['lat'] ?? '').toString()) ?? 30.0444;
+      final double storeLng =
+          double.tryParse((storeData['lng'] ?? '').toString()) ?? 31.2357;
 
       final cfgDoc = await FirebaseFirestore.instance
           .collection('app_config')
           .doc('master')
           .get();
       final cfg = cfgDoc.data() ?? {};
-      final double base =
-          ((cfg['normalBaseFare'] ?? cfg['baseFare'] ?? 20) as num).toDouble();
-      final double freeKm = ((cfg['normalFreeKm'] ?? 3) as num).toDouble();
-      final double perKm =
-          ((cfg['normalPerKm'] ?? cfg['perKmRate'] ?? 3) as num).toDouble();
-      final extra = distKm > freeKm ? (distKm - freeKm) : 0.0;
-      final double fee = (base + (extra * perKm)).ceilToDouble();
+      final double baseFee = double.tryParse(
+              (cfg['normalBaseFare'] ?? cfg['baseFare'] ?? '20').toString()) ??
+          20.0;
 
       final String pin = ClientHelpers.generatePin4();
+      final String storeName = (storeData['name'] ?? 'متجر شريك').toString();
 
       await FirebaseFirestore.instance.collection('orders').add({
-        'clientId': cPhone.isEmpty ? 'B2B_CLIENT' : cPhone,
-        'clientName': cName.isEmpty ? 'عميل ${storeData['name'] ?? ''}' : cName,
-        'clientPhone': cPhone,
+        'clientId': 'B2B_${widget.storeId}',
+        'clientName': 'طلب تليفون - $storeName',
+        'clientPhone': (storeData['phone'] ?? '').toString(),
         'serviceType': 'normal',
         'categoryName': (storeData['category'] ?? 'مطاعم').toString(),
         'vehicleType': 'bike',
         'paymentMethod': 'cash',
         'storeId': widget.storeId,
-        'storeName': (storeData['name'] ?? '').toString(),
+        'storeName': storeName,
         'isStoreOrder': true,
         'isDedicatedB2B': true,
         'storeStatus': 'ready',
-        'details':
-            '${_detailsCtrl.text.trim()} ${orderVal > 0 ? '(قيمة الأوردر: ${orderVal.toInt()} ج)' : ''}',
+        'details': _quickNoteCtrl.text.trim().isEmpty
+            ? 'أوردر جاهز للاستلام من $storeName'
+            : _quickNoteCtrl.text.trim(),
         'pickupAddress':
-            (storeData['address'] ?? storeData['name'] ?? '').toString(),
+            (storeData['address'] ?? storeName).toString(),
         'pickupLat': storeLat,
         'pickupLng': storeLng,
-        'dropoffAddress': addr,
-        'dropoffLat': dropLatLng.latitude,
-        'dropoffLng': dropLatLng.longitude,
-        'distanceKm': distKm,
-        'durationMinutes': durMin,
-        'deliveryFee': fee,
-        'totalPrice': fee + orderVal,
+        'dropoffAddress': 'يتم تحديده من فاتورة المتجر عند الاستلام',
+        'dropoffLat': storeLat,
+        'dropoffLng': storeLng,
+        'distanceKm': 2.0,
+        'durationMinutes': 10,
+        'deliveryFee': baseFee,
+        'totalPrice': baseFee,
         'deliveryPin': pin,
+        'orderPhotoBase64': _receiptPhotoBase64,
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
       });
 
-      _clientNameCtrl.clear();
-      _clientPhoneCtrl.clear();
-      _dropoffCtrl.clear();
-      _linkCtrl.clear();
-      _orderPriceCtrl.clear();
-      _detailsCtrl.clear();
+      _quickNoteCtrl.clear();
+      setState(() => _receiptPhotoBase64 = null);
       await ClientHelpers.playAlert();
-      _snack('تم طلب المندوب بنجاح! كود التسليم: $pin');
+      _snack('تم استدعاء مندوب المتجر بنجاح! كود التسليم: $pin');
     } catch (_) {
-      _snack('حدث خطأ أثناء إرسال الطلب', isError: true);
+      _snack('تعذر إرسال الطلب، تأكد من الإنترنت', isError: true);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -131,12 +141,8 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
 
   @override
   void dispose() {
-    _clientNameCtrl.dispose();
-    _clientPhoneCtrl.dispose();
-    _dropoffCtrl.dispose();
-    _linkCtrl.dispose();
-    _orderPriceCtrl.dispose();
-    _detailsCtrl.dispose();
+    _incomingSub?.cancel();
+    _quickNoteCtrl.dispose();
     super.dispose();
   }
   @override
@@ -167,6 +173,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
               actions: [
                 IconButton(
                   icon: const Icon(Icons.support_agent),
+                  tooltip: 'الدعم الفني للإدارة',
                   onPressed: () {
                     Navigator.push(
                       context,
@@ -201,6 +208,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(14),
                 children: [
+                  // 1. أوردرات واردة من تطبيق العميل بانتظار التجهيز
                   StreamBuilder<QuerySnapshot>(
                     stream: FirebaseFirestore.instance
                         .collection('orders')
@@ -215,25 +223,38 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(10),
+                            padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: Colors.amber.shade100,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: Colors.amber.shade600),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                  color: Colors.amber.shade700, width: 1.5),
                             ),
-                            child: Text(
-                              'طلبات واردة من تطبيق العميل (${incDocs.length}) - يرجى التجهيز:',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: kPrimary,
-                              ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.notifications_active,
+                                    color: kPrimary),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'طلبات جديدة من تطبيق العميل (${incDocs.length}) - يرجى التجهيز:',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: kPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(height: 8),
                           ...incDocs.map((d) {
                             final o = d.data() as Map<String, dynamic>;
+                            final String photoB64 =
+                                (o['orderPhotoBase64'] ?? '').toString();
                             return Card(
                               color: Colors.white,
+                              elevation: 3,
                               margin: const EdgeInsets.only(bottom: 10),
                               child: Padding(
                                 padding: const EdgeInsets.all(12),
@@ -243,14 +264,68 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                                     Text(
                                       'العميل: ${o['clientName'] ?? ''} (${o['clientPhone'] ?? ''})',
                                       style: const TextStyle(
-                                          fontWeight: FontWeight.bold),
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15),
                                     ),
                                     Text('الطلبات: ${o['details'] ?? ''}'),
                                     Text(
                                         'العنوان: ${o['dropoffAddress'] ?? ''}'),
-                                    const SizedBox(height: 8),
+                                    if (photoB64.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: Image.memory(
+                                          base64Decode(photoB64),
+                                          height: 140,
+                                          width: double.infinity,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        ElevatedButton.icon(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: kPrimary,
+                                            foregroundColor: Colors.white,
+                                          ),
+                                          icon: const Icon(Icons.chat, size: 18),
+                                          label: const Text('شات مع العميل'),
+                                          onPressed: () {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    ClientChatScreen(
+                                                  chatDocPath:
+                                                      'orders/${d.id}/messages',
+                                                  title:
+                                                      'محادثة العميل ${o['clientName'] ?? ''}',
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                        if ((o['clientPhone'] ?? '')
+                                            .toString()
+                                            .isNotEmpty)
+                                          OutlinedButton.icon(
+                                            icon: const Icon(Icons.call,
+                                                color: Colors.green, size: 18),
+                                            label: const Text('اتصال بالعميل'),
+                                            onPressed: () =>
+                                                ClientHelpers.callPhone(
+                                                    o['clientPhone']),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
                                     SizedBox(
                                       width: double.infinity,
+                                      height: 46,
                                       child: ElevatedButton.icon(
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor:
@@ -283,108 +358,109 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                       );
                     },
                   ),
+
+                  // 2. استدعاء مندوب بضغطة زر واحدة (لأوردرات التليفون بدون كتابة)
                   Container(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(18),
                       boxShadow: const [
-                        BoxShadow(color: Colors.black12, blurRadius: 4)
+                        BoxShadow(color: Colors.black12, blurRadius: 5)
                       ],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const Text(
-                          'طلب مندوب لتوصيل أوردر جديد (B2B)',
+                          'طلب مندوب المتجر بضغطة واحدة',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: 17,
                             fontWeight: FontWeight.bold,
                             color: kPrimary,
                           ),
                         ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _clientNameCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'اسم العميل',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _clientPhoneCtrl,
-                          keyboardType: TextInputType.phone,
-                          maxLength: 11,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly
-                          ],
-                          decoration: const InputDecoration(
-                            labelText: 'رقم هاتف العميل',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _dropoffCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'عنوان التوصيل بالتفصيل',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _linkCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'رابط موقع العميل من خرائط جوجل (اختياري)',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                       const SizedBox(height: 8),
-                        TextField(
-                          controller: _orderPriceCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'قيمة الفاتورة (ج)',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _detailsCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'ملاحظات للمندوب',
-                            border: OutlineInputBorder(),
-                          ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'لأوردرات التليفون الجاهزة - لا حاجة لكتابة أي بيانات',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: Colors.black54),
                         ),
                         const SizedBox(height: 12),
                         SizedBox(
-                          height: 48,
+                          height: 58,
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: kPrimary,
+                              backgroundColor: kAccent,
                               foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
                             ),
-                            icon: const Icon(Icons.delivery_dining),
+                            icon: const Icon(Icons.delivery_dining, size: 30),
                             label: _submitting
                                 ? const CircularProgressIndicator(
                                     color: Colors.white)
                                 : const Text(
-                                    'إرسال الأوردر لمندوب المتجر الآن',
-                                    style:
-                                        TextStyle(fontWeight: FontWeight.bold),
+                                    'اطلب مندوب المتجر فوراً',
+                                    style: TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                             onPressed: _submitting
                                 ? null
-                                : () => _dispatchB2BOrder(storeData),
+                                : () => _oneTapCallDriver(storeData),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            side: const BorderSide(color: kPrimary),
+                          ),
+                          icon: const Icon(Icons.camera_alt, color: kPrimary),
+                          label: Text(
+                            _receiptPhotoBase64 == null
+                                ? 'تصوير الفاتورة / العنوان بالكاميرا'
+                                : 'تم تصوير الفاتورة ✓',
+                            style: const TextStyle(
+                              color: kPrimary,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          onPressed: () async {
+                            final img = await ImagePicker().pickImage(
+                              source: ImageSource.camera,
+                              imageQuality: 45,
+                              maxWidth: 700,
+                            );
+                            if (img != null && mounted) {
+                              final bytes = await File(img.path).readAsBytes();
+                              setState(() => _receiptPhotoBase64 =
+                                  base64Encode(bytes));
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _quickNoteCtrl,
+                          decoration: const InputDecoration(
+                            hintText: 'ملاحظة سريعة اختيارية (مثلاً: 2 أوردر)',
+                            border: OutlineInputBorder(),
+                            isDense: true,
                           ),
                         ),
                       ],
                     ),
                   ),
+
                   const SizedBox(height: 16),
+
+                  // 3. متابعة الأوردرات الجارية + الخريطة + الشات الداخلي مع المندوب والعميل
                   const Text(
-                    'الأوردرات الجارية مع المناديب:',
+                    'الأوردرات الجارية (تتبع وشات مباشر):',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
@@ -406,20 +482,129 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                     builder: (context, activeSnap) {
                       final list = activeSnap.data?.docs ?? [];
                       if (list.isEmpty) {
-                        return const Text('لا توجد أوردرات نشطة حالياً');
+                        return const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Text('لا توجد أوردرات نشطة حالياً'),
+                          ),
+                        );
                       }
                       return Column(
                         children: list.map((d) {
                           final o = d.data() as Map<String, dynamic>;
+                          final bool hasDriver = o['driverId'] != null;
+                          final bool hasClientPhone =
+                              (o['clientPhone'] ?? '').toString().isNotEmpty;
+
                           return Card(
-                            child: ListTile(
-                              title: Text(
-                                '${o['clientName'] ?? ''} - كود: ${o['deliveryPin'] ?? ''}',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold),
-                              ),
-                              subtitle: Text(
-                                'الحالة: ${o['status']} | الكابتن: ${o['driverName'] ?? 'في انتظار قبول المندوب'}',
+                            margin: const EdgeInsets.only(bottom: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '${o['clientName'] ?? ''}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: Colors.amber.shade200,
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          'كود: ${o['deliveryPin'] ?? ''}',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'المندوب: ${o['driverName'] ?? 'في انتظار قبول مندوب المتجر...'}',
+                                    style: TextStyle(
+                                      color: hasDriver
+                                          ? Colors.green.shade800
+                                          : Colors.orange.shade800,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      if (o['driverLat'] != null &&
+                                          o['driverLng'] != null)
+                                        ElevatedButton.icon(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor:
+                                                Colors.blue.shade800,
+                                            foregroundColor: Colors.white,
+                                          ),
+                                          icon:
+                                              const Icon(Icons.map, size: 16),
+                                          label: const Text('تتبع على الخريطة'),
+                                          onPressed: () =>
+                                              ClientHelpers.openGoogleMapsTrack(
+                                            (o['driverLat'] as num).toDouble(),
+                                            (o['driverLng'] as num).toDouble(),
+                                          ),
+                                        ),
+                                      if (hasDriver)
+                                        ElevatedButton.icon(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: kPrimary,
+                                            foregroundColor: Colors.white,
+                                          ),
+                                          icon:
+                                              const Icon(Icons.chat, size: 16),
+                                          label: const Text('شات المندوب'),
+                                          onPressed: () {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    ClientChatScreen(
+                                                  chatDocPath:
+                                                      'orders/${d.id}/messages',
+                                                  title:
+                                                      'محادثة المندوب ${o['driverName'] ?? ''}',
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      if (hasClientPhone)
+                                        OutlinedButton.icon(
+                                          icon: const Icon(Icons.call,
+                                              color: Colors.green, size: 16),
+                                          label: const Text('اتصال بالعميل'),
+                                          onPressed: () =>
+                                              ClientHelpers.callPhone(
+                                                  o['clientPhone']),
+                                        ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
                           );
