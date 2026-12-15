@@ -80,7 +80,7 @@ jobs:
               with open("android/app/build.gradle.kts", "r", encoding="utf-8") as f:
                   gt = f.read()
               gt = gt.replace("flutter.minSdkVersion", "24")
-              gt = gt.replace("flutter.compileSdkVersion", "36")
+              gt = gt.replace("flutter.compileSdkVersion", "37")
               gt = gt.replace("flutter.targetSdkVersion", "35")
               gt = re.sub(r'namespace\s*=\s*"[^"]*"', 'namespace = "com.asmaa.client"', gt)
               gt = re.sub(r'applicationId\s*=\s*"[^"]*"', 'applicationId = "com.asmaa.client"', gt)
