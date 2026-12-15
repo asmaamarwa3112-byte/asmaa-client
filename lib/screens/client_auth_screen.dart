@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
 import 'home_order_screen.dart';
+import 'store_b2b_screen.dart';
 
 class ClientAuthScreen extends StatefulWidget {
   const ClientAuthScreen({super.key});
@@ -373,7 +374,7 @@ class _B2BLoginScreenState extends State<B2BLoginScreen> {
         if (mounted) {
           Navigator.pushAndRemoveUntil(
             context,
-            MaterialPageRoute(builder: (_) => const HomeOrderScreen()),
+            MaterialPageRoute(builder: (_) => StoreB2BScreen(storeId: q.docs.first.id)),
             (_) => false,
           );
         }
