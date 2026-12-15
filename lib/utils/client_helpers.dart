@@ -142,12 +142,10 @@ class ClientHelpers {
     return '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}';
   }
 
-  /// استخراج الإحداثيات من أي رابط مشارك من خرائط جوجل أو نص إحداثيات
   static Future<LatLng?> parseGoogleMapsLink(String input) async {
     String text = input.trim();
     if (text.isEmpty) return null;
 
-    // فك الروابط المختصرة مثل maps.app.goo.gl
     final urlMatch = RegExp(r'https?://[^\s]+').firstMatch(text);
     if (urlMatch != null) {
       String foundUrl = urlMatch.group(0)!;
@@ -223,13 +221,6 @@ class ClientHelpers {
   }
 
   static Future<void> openGoogleMapsPicker() async {
-    final uri = Uri.parse('https://google.com');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
-
-    static Future<void> openGoogleMapsPicker() async {
     final geoUri = Uri.parse('geo:30.0444,31.2357?q=');
     if (await canLaunchUrl(geoUri)) {
       await launchUrl(geoUri, mode: LaunchMode.externalApplication);
@@ -259,3 +250,12 @@ class ClientHelpers {
     final uri = Uri.parse(url);
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
+
+  static Future<void> callPhone(String phone) async {
+    final clean = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    final uri = Uri.parse('tel:$clean');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    }
+  }
+}
