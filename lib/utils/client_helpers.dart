@@ -115,11 +115,15 @@ class ClientHelpers {
 
   static Future<String> getAddressFromLatLng(double lat, double lng) async {
     try {
-      final url =
-          'https://openstreetmap.org';
+      final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
+        'format': 'json',
+        'lat': lat.toString(),
+        'lon': lng.toString(),
+        'accept-language': 'ar',
+      });
       final res = await http.get(
-        Uri.parse(url),
-        headers: {'User-Agent': 'AsmaaClientApp/3.0'},
+        uri,
+        headers: {'User-Agent': 'AsmaaClientApp/4.0'},
       ).timeout(const Duration(seconds: 7));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -190,9 +194,10 @@ class ClientHelpers {
     final pts = <LatLng>[start, if (stop != null) stop, end];
     final coordsStr = pts.map((p) => '${p.longitude},${p.latitude}').join(';');
     try {
-      final url =
-          'https://project-osrm.org';
-      final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 8));
+      final uri = Uri.https('router.project-osrm.org', '/route/v1/driving/$coordsStr', {
+        'overview': 'false',
+      });
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         final routes = data['routes'] as List?;
@@ -222,33 +227,38 @@ class ClientHelpers {
 
   static Future<void> openGoogleMapsPicker() async {
     final geoUri = Uri.parse('geo:30.0444,31.2357?q=');
-    if (await canLaunchUrl(geoUri)) {
+    try {
       await launchUrl(geoUri, mode: LaunchMode.externalApplication);
-      return;
-    }
-    final webUri = Uri.parse('https://google.com');
-    await launchUrl(webUri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
   }
 
   static Future<void> openGoogleMapsTrack(double lat, double lng) async {
     final geoUri = Uri.parse('geo:$lat,$lng?q=$lat,$lng');
-    if (await canLaunchUrl(geoUri)) {
+    try {
       await launchUrl(geoUri, mode: LaunchMode.externalApplication);
-      return;
-    }
-    final webUri = Uri.parse('https://google.com');
-    await launchUrl(webUri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
   }
 
   static Future<void> openWhatsApp(String phone, String text) async {
     String clean = phone.replaceAll(RegExp(r'[^0-9]'), '');
     if (clean.startsWith('01')) clean = '2$clean';
     final encoded = Uri.encodeComponent(text);
-    final url = clean.isEmpty
-        ? 'https://whatsapp.com'
-        : 'https://whatsapp.com';
-    final uri = Uri.parse(url);
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final schemeUrl = clean.isEmpty
+        ? 'whatsapp://send?text=$encoded'
+        : 'whatsapp://send?phone=$clean&text=$encoded';
+    try {
+      final launched = await launchUrl(
+        Uri.parse(schemeUrl),
+        mode: LaunchMode.externalApplication,
+      );
+      if (launched) return;
+    } catch (_) {}
+
+    final fallback = Uri.https('https://whatsapp.com', '/send', {
+      if (clean.isNotEmpty) 'phone': clean,
+      'text': text,
+    });
+    await launchUrl(fallback, mode: LaunchMode.externalApplication);
   }
 
   static Future<void> callPhone(String phone) async {
