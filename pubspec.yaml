@@ -20,7 +20,7 @@ dependencies:
   audioplayers: ^6.1.0
   record: ^6.1.1
   path_provider: ^2.1.4
-  receive_sharing_intent: ^1.8.0
+  receive_sharing_intent: ^1.6.7
   qr_flutter: ^4.1.0
   flutter_local_notifications: ^17.2.3
   flutter_map: ^7.0.2
