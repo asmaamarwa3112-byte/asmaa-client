@@ -37,6 +37,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   final _stopAddrCtrl = TextEditingController();
   final _tipCtrl = TextEditingController(text: '0');
   final _promoCtrl = TextEditingController();
+  final _homeScrollCtrl = ScrollController();
 
   LatLng? _pickupLatLng;
   LatLng? _dropoffLatLng;
