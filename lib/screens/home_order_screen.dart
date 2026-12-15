@@ -23,11 +23,11 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   static const Color kPrimary = Color(0xFF880E4F);
   static const Color kAccent = Color(0xFFD81B60);
 
-  int _tabIndex = 0; // 0: الرئيسية, 1: السلة/النشط, 2: طلباتي, 3: حسابي والعروض
+  int _tabIndex = 0;
   String _selectedType = 'normal';
   String _selectedCategoryName = 'مطاعم';
-  String _vehicleType = 'bike'; // bike, car, tricycle, truck
-  String _paymentMethod = 'cash'; // cash, transfer
+  String _vehicleType = 'bike';
+  String _paymentMethod = 'cash';
   String _selectedStoreId = '';
   String _selectedStoreName = '';
 
@@ -48,7 +48,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   double _deliveryFee = 0.0;
   double _discountAmount = 0.0;
   String _appliedPromo = '';
-  DateTime? _scheduledTime;
 
   bool _isSubmitting = false;
   bool _isLocating = false;
@@ -61,14 +60,49 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   String _clientPhone = '';
   int _clientPoints = 0;
   String _referralCode = '';
-    _checkForceUpdate();
-  
+
   Timer? _countdownTimer;
   StreamSubscription<QuerySnapshot>? _orderStatusSub;
   String _lastNotifiedStatus = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _initClientAndLocation();
+    _checkForceUpdate();
+    _cleanupExpiredPendingOrders();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _tabIndex == 1) setState(() {});
+    });
+  }
+
+  Future<void> _cleanupExpiredPendingOrders() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cid = prefs.getString('client_id') ?? prefs.getString('client_phone') ?? '';
+      if (cid.isEmpty) return;
+      final snap = await FirebaseFirestore.instance
+          .collection('orders')
+          .where('clientId', isEqualTo: cid)
+          .where('status', isEqualTo: 'pending')
+          .get();
+      final now = DateTime.now();
+      for (final doc in snap.docs) {
+        final ts = doc.data()['createdAt'] as Timestamp?;
+        if (ts == null || now.difference(ts.toDate()).inMinutes >= 60) {
+          await doc.reference.update({
+            'status': 'cancelled',
+            'cancelledBy': 'system_timeout',
+            'hiddenByClient': true,
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> _checkForceUpdate() async {
     try {
-      const int currentBuild = 2;
+      const int currentBuild = 3;
       final doc = await FirebaseFirestore.instance.collection('app_config').doc('master').get();
       final cfg = doc.data() ?? {};
       final int minBuild = ((cfg['clientMinBuild'] ?? 1) as num).toInt();
@@ -95,15 +129,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       }
     } catch (_) {}
   }
-  
-  @override
-  void initState() {
-    super.initState();
-    _initClientAndLocation();
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && _tabIndex == 1) setState(() {});
-    });
-  }
 
   Future<void> _initClientAndLocation() async {
     final prefs = await SharedPreferences.getInstance();
@@ -126,7 +151,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         }
       });
 
-      // مستمع الإشعارات الفورية عند تغير حالة الطلب
       _orderStatusSub = FirebaseFirestore.instance
           .collection('orders')
           .where('clientId', isEqualTo: _clientId)
@@ -214,7 +238,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         final double perKm = ((cfg['truckPerKm'] ?? 12) as num).toDouble();
         fee = (base + (dist * perKm)).ceilToDouble();
       } else {
-        // تروسيكل
         final double base = ((cfg['tricycleBaseFare'] ?? cfg['shippingBaseFare'] ?? 40) as num).toDouble();
         final double perKm = ((cfg['tricyclePerKm'] ?? cfg['shippingPerKm'] ?? 7) as num).toDouble();
         fee = (base + (dist * perKm)).ceilToDouble();
@@ -235,6 +258,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       });
     }
   }
+
   Future<void> _openCategoryStoresSheet(String categoryName) async {
     await showModalBottomSheet(
       context: context,
@@ -304,7 +328,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
                       if (filtered.isEmpty) {
                         return const Center(
-                          child: Text('لا توجد متاجر مسجلة في هذا القسم حالياً، يمكنك الطلب من أي مكان بالزر أعلاه'),
+                          child: Text('لا توجد متاجر مسجلة في هذا القسم حالياً، اطلب من أي مكان بالزر أعلاه'),
                         );
                       }
 
@@ -365,9 +389,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     );
   }
 
-  /// نافذة ذكية لتحديد الموقع من خرائط جوجل أو GPS أو العناوين المحفوظة
   Future<void> _pickLocationDialog(String target) async {
-    // target: 'pickup' | 'dropoff' | 'stop'
     final linkCtrl = TextEditingController();
     final manualAddrCtrl = TextEditingController();
 
@@ -427,7 +449,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                     icon: const Icon(Icons.map),
-                    label: const Text('1. افتح خرائط جوجل (Google Maps) وانسخ الرابط'),
+                    label: const Text('1. افتح تطبيق خرائط جوجل وانسخ الرابط'),
                     onPressed: () => ClientHelpers.openGoogleMapsPicker(),
                   ),
                   const SizedBox(height: 10),
@@ -438,12 +460,9 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       border: const OutlineInputBorder(),
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.paste, color: kPrimary),
-                        tooltip: 'لصق من الحافظة',
                         onPressed: () async {
                           final clip = await Clipboard.getData('text/plain');
-                          if (clip?.text != null) {
-                            linkCtrl.text = clip!.text!;
-                          }
+                          if (clip?.text != null) linkCtrl.text = clip!.text!;
                         },
                       ),
                     ),
@@ -502,6 +521,23 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     _recalculateTrip();
   }
 
+  void _resetOrderForm() {
+    setState(() {
+      _detailsCtrl.clear();
+      _stopAddrCtrl.clear();
+      _promoCtrl.clear();
+      _tipCtrl.text = '0';
+      _stopLatLng = null;
+      _orderPhotoBase64 = null;
+      _discountAmount = 0.0;
+      _appliedPromo = '';
+      _selectedStoreId = '';
+      _selectedStoreName = '';
+      _distanceKm = 0.0;
+      _deliveryFee = 0.0;
+    });
+    _snack('تم إلغاء وتصفير بيانات الطلب');
+  }
   Future<void> _showRatingDialog(String orderId, Map<String, dynamic> order) async {
     int driverStars = 5;
     int storeStars = 5;
@@ -608,7 +644,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     final double rewardEgp = ((cfg['pointsRewardAmount'] ?? 20) as num).toDouble();
 
     if (_clientPoints < minPts) {
-      _snack('تحتاج إلى $minPts نقطة على الأقل للاستبدال (رصيدك الحالي $_clientPoints نقطة)', isError: true);
+      _snack('تحتاج إلى $minPts نقطة على الأقل للاستبدال (رصيدك $_clientPoints نقطة)', isError: true);
       return;
     }
 
@@ -619,7 +655,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       _discountAmount += rewardEgp;
       _appliedPromo = 'POINTS_$minPts';
     });
-    _snack('مبروك! تم استبدال $minPts نقطة بخصم ${rewardEgp.toInt()} جنيه على طلبك!');
+    _snack('مبروك! تم استبدال $minPts نقطة بخصم ${rewardEgp.toInt()} جنيه!');
   }
 
   Future<void> _saveCurrentAddressDialog() async {
@@ -737,7 +773,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     final bool isOpenZoneService =
         _selectedType == 'ride' || _selectedType == 'banota' || _selectedType == 'shipping';
     if (!isOpenZoneService && _distanceKm > 15.0) {
-      _snack('عذراً، أقصى مسافة للطلبات العادية 15 كم داخل منطقتك. استخدم (اشحن أي حاجة) للمسافات المفتوحة.', isError: true);
+      _snack('عذراً، أقصى مسافة للطلبات العادية 15 كم. استخدم (اشحن أي حاجة) للمسافات المفتوحة.', isError: true);
       return;
     }
 
@@ -785,22 +821,14 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'totalPrice': netFee + tip,
         'deliveryPin': deliveryPin,
         'orderPhotoBase64': _orderPhotoBase64,
-        'scheduledAt': _scheduledTime != null ? Timestamp.fromDate(_scheduledTime!) : null,
+        'hiddenByClient': false,
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
       });
 
       await ClientHelpers.playAlert();
-      _detailsCtrl.clear();
-      _stopAddrCtrl.clear();
-      setState(() {
-        _stopLatLng = null;
-        _orderPhotoBase64 = null;
-        _discountAmount = 0;
-        _appliedPromo = '';
-        _scheduledTime = null;
-        _tabIndex = 1;
-      });
+      _resetOrderForm();
+      setState(() => _tabIndex = 1);
       _snack('تم إرسال طلبك بنجاح! جاري البحث عن أقرب كابتن...');
       widget.onOrderSubmitted?.call();
     } catch (_) {
@@ -814,6 +842,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   void dispose() {
     _countdownTimer?.cancel();
     _orderStatusSub?.cancel();
+    _homeScrollCtrl.dispose();
     _detailsCtrl.dispose();
     _pickupAddrCtrl.dispose();
     _dropoffAddrCtrl.dispose();
@@ -877,905 +906,961 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       {'type': 'shipping', 'name': 'اشحن أي حاجة', 'sub': 'تروسيكل / نقل', 'icon': Icons.local_shipping, 'color': Colors.indigo},
     ];
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
-      children: [
-        // شريط عنوان التوصيل التلقائي
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [kPrimary, kAccent]),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.location_on, color: Colors.white, size: 26),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isRideOrBanota ? 'موقع الانطلاق الحالي' : 'التوصيل إلى موقعك الحالي',
-                      style: const TextStyle(color: Colors.white70, fontSize: 11),
-                    ),
-                    Text(
-                      currentAddr.isEmpty ? 'جاري تحديد موقعك تلقائياً...' : currentAddr,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                    ),
-                  ],
+    return RefreshIndicator(
+      color: kPrimary,
+      onRefresh: () async {
+        await _detectMyCurrentLocation();
+        await _cleanupExpiredPendingOrders();
+      },
+      child: ListView(
+        controller: _homeScrollCtrl,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
+        children: [
+          // شريط عنوان التوصيل التلقائي
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [kPrimary, kAccent]),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.location_on, color: Colors.white, size: 26),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isRideOrBanota ? 'موقع الانطلاق الحالي' : 'التوصيل إلى موقعك الحالي',
+                        style: const TextStyle(color: Colors.white70, fontSize: 11),
+                      ),
+                      Text(
+                        currentAddr.isEmpty ? 'جاري تحديد موقعك تلقائياً...' : currentAddr,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              IconButton(
-                icon: _isLocating
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                      )
-                    : const Icon(Icons.my_location, color: Colors.white),
-                onPressed: _isLocating ? null : _detectMyCurrentLocation,
-              ),
-            ],
+                IconButton(
+                  icon: _isLocating
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        )
+                      : const Icon(Icons.my_location, color: Colors.white),
+                  onPressed: _isLocating ? null : _detectMyCurrentLocation,
+                ),
+              ],
+            ),
           ),
-        ),
 
-        const SizedBox(height: 10),
+          const SizedBox(height: 10),
 
-        // بانر العروض الحية من المدير
-        StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance.collection('offers').where('isActive', isEqualTo: true).snapshots(),
-          builder: (context, snap) {
-            final docs = snap.data?.docs ?? [];
-            if (docs.isEmpty) return const SizedBox.shrink();
-            return SizedBox(
-              height: 76,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: docs.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (_, i) {
-                  final off = docs[i].data() as Map<String, dynamic>;
-                  return Container(
-                    width: 240,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.shade100,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.amber.shade400),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.local_offer, color: kPrimary, size: 28),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                (off['title'] ?? 'عرض خاص').toString(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: kPrimary),
-                              ),
-                              Text(
-                                'كود: ${off['code'] ?? ''} - خصم ${off['discountAmount'] ?? 0} ج',
-                                style: const TextStyle(fontSize: 11, color: Colors.black87),
-                              ),
-                            ],
+          // بانر العروض الحية من المدير
+          StreamBuilder<QuerySnapshot>(
+            stream: FirebaseFirestore.instance.collection('offers').where('isActive', isEqualTo: true).snapshots(),
+            builder: (context, snap) {
+              final docs = snap.data?.docs ?? [];
+              if (docs.isEmpty) return const SizedBox.shrink();
+              return SizedBox(
+                height: 76,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: docs.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) {
+                    final off = docs[i].data() as Map<String, dynamic>;
+                    return Container(
+                      width: 240,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.shade100,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.amber.shade400),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.local_offer, color: kPrimary, size: 28),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  (off['title'] ?? 'عرض خاص').toString(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: kPrimary),
+                                ),
+                                Text(
+                                  'كود: ${off['code'] ?? ''} - خصم ${off['discountAmount'] ?? 0} ج',
+                                  style: const TextStyle(fontSize: 11, color: Colors.black87),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+
+          const SizedBox(height: 12),
+
+          // شبكة الأقسام الأنيقة (بدون تكرار + فتح متاجر B2B)
+          StreamBuilder<QuerySnapshot>(
+            stream: FirebaseFirestore.instance.collection('categories').where('isActive', isEqualTo: true).snapshots(),
+            builder: (context, snap) {
+              final baseNames = baseCategories.map((e) => e['name']).toSet();
+              final extraCats = (snap.data?.docs ?? [])
+                  .where((d) => !baseNames.contains((d['name'] ?? '').toString()))
+                  .map((d) => {
+                        'type': 'normal',
+                        'name': (d['name'] ?? '').toString(),
+                        'sub': 'توصيل سريع',
+                        'icon': Icons.storefront,
+                        'color': kPrimary,
+                      })
+                  .toList();
+              final allCats = [...baseCategories, ...extraCats];
+
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  childAspectRatio: 1.05,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                ),
+                itemCount: allCats.length,
+                itemBuilder: (_, i) {
+                  final c = allCats[i];
+                  final selected = _selectedCategoryName == c['name'];
+                  final Color col = c['color'] as Color;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () {
+                      ClientHelpers.playClick();
+                      setState(() {
+                        _selectedType = c['type'];
+                        _selectedCategoryName = c['name'];
+                        if (_selectedType == 'shipping') {
+                          _vehicleType = 'tricycle';
+                        } else {
+                          _vehicleType = 'bike';
+                        }
+                      });
+                      _recalculateTrip();
+                      if (_selectedType == 'normal') {
+                        _openCategoryStoresSheet(c['name']);
+                      } else {
+                        _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: selected ? kPrimary : Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: selected ? kPrimary : Colors.grey.shade200, width: 1.5),
+                        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 3)],
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          CircleAvatar(
+                            radius: 18,
+                            backgroundColor: selected ? Colors.white24 : col.withOpacity(0.12),
+                            child: Icon(c['icon'] as IconData, color: selected ? Colors.white : col, size: 20),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            c['name'],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: selected ? Colors.white : Colors.black87,
+                            ),
+                          ),
+                          Text(
+                            c['sub'],
+                            maxLines: 1,
+                            style: TextStyle(fontSize: 9.5, color: selected ? Colors.white70 : Colors.black54),
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 },
-              ),
-            );
-          },
-        ),
-
-        const SizedBox(height: 12),
-
-        // شبكة الأقسام الأنيقة (بدون تكرار + أقسام المدير)
-        StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance.collection('categories').where('isActive', isEqualTo: true).snapshots(),
-          builder: (context, snap) {
-            final baseNames = baseCategories.map((e) => e['name']).toSet();
-            final extraCats = (snap.data?.docs ?? [])
-                .where((d) => !baseNames.contains((d['name'] ?? '').toString()))
-                .map((d) => {
-                      'type': 'normal',
-                      'name': (d['name'] ?? '').toString(),
-                      'sub': 'توصيل سريع',
-                      'icon': Icons.storefront,
-                      'color': kPrimary,
-                    })
-                .toList();
-            final allCats = [...baseCategories, ...extraCats];
-
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                childAspectRatio: 1.05,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
-              ),
-              itemCount: allCats.length,
-              itemBuilder: (_, i) {
-                final c = allCats[i];
-                final selected = _selectedCategoryName == c['name'];
-                final Color col = c['color'] as Color;
-                return InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () {
-                    ClientHelpers.playClick();
-                    setState(() {
-                      _selectedType = c['type'];
-                      _selectedCategoryName = c['name'];
-                      if (_selectedType == 'shipping') {
-                        _vehicleType = 'tricycle';
-                      } else {
-                        _vehicleType = 'bike';
-                      }
-                    });
-                    _recalculateTrip();
-                                        if (_selectedType == 'normal') {
-                      _openCategoryStoresSheet(c['name']);
-                    } else {
-                      _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: selected ? kPrimary : Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: selected ? kPrimary : Colors.grey.shade200, width: 1.5),
-                      boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 3)],
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        CircleAvatar(
-                          radius: 18,
-                          backgroundColor: selected ? Colors.white24 : col.withOpacity(0.12),
-                          child: Icon(c['icon'] as IconData, color: selected ? Colors.white : col, size: 20),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          c['name'],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: selected ? Colors.white : Colors.black87,
-                          ),
-                        ),
-                        Text(
-                          c['sub'],
-                          maxLines: 1,
-                          style: TextStyle(fontSize: 9.5, color: selected ? Colors.white70 : Colors.black54),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-        ),
-
-        const SizedBox(height: 10),
-
-        // شارة نطاق الزون (15 كم للطلبات العادية ومفتوح للمشاوير والشحن)
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: isOpenZone ? Colors.blue.shade50 : Colors.green.shade50,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: isOpenZone ? Colors.blue.shade200 : Colors.green.shade200),
+              );
+            },
           ),
-          child: Row(
-            children: [
-              Icon(
-                isOpenZone ? Icons.public : Icons.radar,
-                color: isOpenZone ? Colors.blue.shade800 : Colors.green.shade800,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  isOpenZone
-                      ? 'نطاق مفتوح بالكامل: متاح في جميع محافظات ومراكز مصر'
-                      : 'نطاق التوصيل السريع: حتى 15 كم داخل منطقتك',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.bold,
-                    color: isOpenZone ? Colors.blue.shade900 : Colors.green.shade900,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
 
-        // درع أمان مشوار بنوتة
-        if (_selectedType == 'banota') ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+
+          // شارة نطاق الزون
           Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.pink.shade50,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: kAccent),
+              color: isOpenZone ? Colors.blue.shade50 : Colors.green.shade50,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: isOpenZone ? Colors.blue.shade200 : Colors.green.shade200),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.verified_user, color: kPrimary),
-                SizedBox(width: 8),
+                Icon(
+                  isOpenZone ? Icons.public : Icons.radar,
+                  color: isOpenZone ? Colors.blue.shade800 : Colors.green.shade800,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'درع أمان بنوتة: رحلتك معزولة تماماً لكابتن بنوتة موثقة بالبطاقة والسيلفي الحي.',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: kPrimary),
+                    isOpenZone
+                        ? 'نطاق مفتوح بالكامل: متاح في جميع محافظات ومراكز مصر'
+                        : 'نطاق التوصيل السريع: حتى 15 كم داخل منطقتك',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                      color: isOpenZone ? Colors.blue.shade900 : Colors.green.shade900,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-        ],
 
-        // اختيار نوع المركبة للمشاوير
-        if (isRideOrBanota) ...[
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: ChoiceChip(
-                  label: const Center(child: Text('موتوسيكل / سكوتر')),
-                  selected: _vehicleType == 'bike',
-                  selectedColor: kPrimary,
-                  labelStyle: TextStyle(color: _vehicleType == 'bike' ? Colors.white : Colors.black),
-                  onSelected: (_) {
-                    setState(() => _vehicleType = 'bike');
-                    _recalculateTrip();
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ChoiceChip(
-                  label: const Center(child: Text('سيارة مكيفة')),
-                  selected: _vehicleType == 'car',
-                  selectedColor: kPrimary,
-                  labelStyle: TextStyle(color: _vehicleType == 'car' ? Colors.white : Colors.black),
-                  onSelected: (_) {
-                    setState(() => _vehicleType = 'car');
-                    _recalculateTrip();
-                  },
-                ),
-              ),
-            ],
-          ),
-        ],
-
-        // اختيار نوع المركبة للشحن (تروسيكل أو عربية نقل)
-        if (isShipping) ...[
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: ChoiceChip(
-                  label: const Center(child: Text('تروسيكل نقل')),
-                  selected: _vehicleType == 'tricycle',
-                  selectedColor: kPrimary,
-                  labelStyle: TextStyle(color: _vehicleType == 'tricycle' ? Colors.white : Colors.black),
-                  onSelected: (_) {
-                    setState(() => _vehicleType = 'tricycle');
-                    _recalculateTrip();
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ChoiceChip(
-                  label: const Center(child: Text('عربية نقل / ربع نقل')),
-                  selected: _vehicleType == 'truck',
-                  selectedColor: kPrimary,
-                  labelStyle: TextStyle(color: _vehicleType == 'truck' ? Colors.white : Colors.black),
-                  onSelected: (_) {
-                    setState(() => _vehicleType = 'truck');
-                    _recalculateTrip();
-                  },
-                ),
-              ),
-            ],
-          ),
-        ],
-
-        const SizedBox(height: 12),
-
-        // دفتر العناوين المحفوظة
-        if (_savedAddresses.isNotEmpty) ...[
-          SizedBox(
-            height: 36,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _savedAddresses.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 6),
-              itemBuilder: (_, i) {
-                final a = _savedAddresses[i];
-                return ActionChip(
-                  avatar: const Icon(Icons.bookmark, size: 15, color: kPrimary),
-                  label: Text(a['title'] ?? 'عنوان', style: const TextStyle(fontSize: 12)),
-                  onPressed: () {
-                    final ll = LatLng((a['lat'] as num).toDouble(), (a['lng'] as num).toDouble());
-                    _applyPickedPoint(isRideOrBanota ? 'pickup' : 'dropoff', ll, a['address'] ?? '');
-                  },
-                );
-              },
+          if (_selectedStoreName.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Chip(
+              avatar: const Icon(Icons.store, color: Colors.white, size: 16),
+              backgroundColor: kPrimary,
+              label: Text('المتجر المختار: $_selectedStoreName', style: const TextStyle(color: Colors.white)),
+              deleteIconColor: Colors.white,
+              onDeleted: () => setState(() {
+                _selectedStoreId = '';
+                _selectedStoreName = '';
+              }),
             ),
-          ),
-          const SizedBox(height: 8),
-        ],
+          ],
 
-        // حقول تحديد النقط عبر خرائط جوجل أو GPS
-        TextField(
-          controller: _pickupAddrCtrl,
-          readOnly: true,
-          onTap: () => _pickLocationDialog('pickup'),
-          decoration: InputDecoration(
-            labelText: 'نقطة الانطلاق / الاستلام (اضغط للتحديد)',
-            prefixIcon: const Icon(Icons.trip_origin, color: Colors.green),
-            suffixIcon: const Icon(Icons.map, color: kPrimary),
-            filled: true,
-            fillColor: Colors.white,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        ),
+          if (_selectedType == 'banota') ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.pink.shade50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: kAccent),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.verified_user, color: kPrimary),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'درع أمان بنوتة: رحلتك معزولة تماماً لكابتن بنوتة موثقة بالبطاقة والسيلفي الحي.',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: kPrimary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
 
-        // نقطة توقف إضافية في الطريق (لأخذ صديق في وصلني مشوار وبنوتة)
-        if (isRideOrBanota) ...[
-          const SizedBox(height: 8),
+          if (isRideOrBanota) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Center(child: Text('موتوسيكل / سكوتر')),
+                    selected: _vehicleType == 'bike',
+                    selectedColor: kPrimary,
+                    labelStyle: TextStyle(color: _vehicleType == 'bike' ? Colors.white : Colors.black),
+                    onSelected: (_) {
+                      setState(() => _vehicleType = 'bike');
+                      _recalculateTrip();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Center(child: Text('سيارة مكيفة')),
+                    selected: _vehicleType == 'car',
+                    selectedColor: kPrimary,
+                    labelStyle: TextStyle(color: _vehicleType == 'car' ? Colors.white : Colors.black),
+                    onSelected: (_) {
+                      setState(() => _vehicleType = 'car');
+                      _recalculateTrip();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+
+          if (isShipping) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Center(child: Text('تروسيكل نقل')),
+                    selected: _vehicleType == 'tricycle',
+                    selectedColor: kPrimary,
+                    labelStyle: TextStyle(color: _vehicleType == 'tricycle' ? Colors.white : Colors.black),
+                    onSelected: (_) {
+                      setState(() => _vehicleType = 'tricycle');
+                      _recalculateTrip();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Center(child: Text('عربية نقل / ربع نقل')),
+                    selected: _vehicleType == 'truck',
+                    selectedColor: kPrimary,
+                    labelStyle: TextStyle(color: _vehicleType == 'truck' ? Colors.white : Colors.black),
+                    onSelected: (_) {
+                      setState(() => _vehicleType = 'truck');
+                      _recalculateTrip();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+
+          const SizedBox(height: 12),
+
+          if (_savedAddresses.isNotEmpty) ...[
+            SizedBox(
+              height: 36,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _savedAddresses.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 6),
+                itemBuilder: (_, i) {
+                  final a = _savedAddresses[i];
+                  return ActionChip(
+                    avatar: const Icon(Icons.bookmark, size: 15, color: kPrimary),
+                    label: Text(a['title'] ?? 'عنوان', style: const TextStyle(fontSize: 12)),
+                    onPressed: () {
+                      final ll = LatLng((a['lat'] as num).toDouble(), (a['lng'] as num).toDouble());
+                      _applyPickedPoint(isRideOrBanota ? 'pickup' : 'dropoff', ll, a['address'] ?? '');
+                    },
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+
           TextField(
-            controller: _stopAddrCtrl,
+            controller: _pickupAddrCtrl,
             readOnly: true,
-            onTap: () => _pickLocationDialog('stop'),
+            onTap: () => _pickLocationDialog('pickup'),
             decoration: InputDecoration(
-              labelText: '+ إضافة نقطة توقف في الطريق (لأخذ صديق)',
-              prefixIcon: const Icon(Icons.add_location_alt, color: Colors.orange),
-              suffixIcon: _stopLatLng != null
-                  ? IconButton(
-                      icon: const Icon(Icons.close, color: Colors.red),
-                      onPressed: () {
-                        setState(() {
-                          _stopLatLng = null;
-                          _stopAddrCtrl.clear();
-                        });
-                        _recalculateTrip();
-                      },
-                    )
-                  : const Icon(Icons.map, color: Colors.orange),
+              labelText: 'نقطة الانطلاق / الاستلام (اضغط للتحديد)',
+              prefixIcon: const Icon(Icons.trip_origin, color: Colors.green),
+              suffixIcon: const Icon(Icons.map, color: kPrimary),
               filled: true,
               fillColor: Colors.white,
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
-        ],
 
-        const SizedBox(height: 8),
-
-        TextField(
-          controller: _dropoffAddrCtrl,
-          readOnly: true,
-          onTap: () => _pickLocationDialog('dropoff'),
-          decoration: InputDecoration(
-            labelText: 'نقطة الوصول / التسليم (اضغط للتحديد)',
-            prefixIcon: const Icon(Icons.location_on, color: Colors.red),
-            suffixIcon: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.bookmark_add, color: kPrimary),
-                  onPressed: _saveCurrentAddressDialog,
-                ),
-                const Icon(Icons.map, color: kPrimary),
-                const SizedBox(width: 8),
-              ],
+          if (isRideOrBanota) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _stopAddrCtrl,
+              readOnly: true,
+              onTap: () => _pickLocationDialog('stop'),
+              decoration: InputDecoration(
+                labelText: '+ إضافة نقطة توقف في الطريق (لأخذ صديق)',
+                prefixIcon: const Icon(Icons.add_location_alt, color: Colors.orange),
+                suffixIcon: _stopLatLng != null
+                    ? IconButton(
+                        icon: const Icon(Icons.close, color: Colors.red),
+                        onPressed: () {
+                          setState(() {
+                            _stopLatLng = null;
+                            _stopAddrCtrl.clear();
+                          });
+                          _recalculateTrip();
+                        },
+                      )
+                    : const Icon(Icons.map, color: Colors.orange),
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
             ),
-            filled: true,
-            fillColor: Colors.white,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ],
+
+          const SizedBox(height: 8),
+
+          TextField(
+            controller: _dropoffAddrCtrl,
+            readOnly: true,
+            onTap: () => _pickLocationDialog('dropoff'),
+            decoration: InputDecoration(
+              labelText: 'نقطة الوصول / التسليم (اضغط للتحديد)',
+              prefixIcon: const Icon(Icons.location_on, color: Colors.red),
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.bookmark_add, color: kPrimary),
+                    onPressed: _saveCurrentAddressDialog,
+                  ),
+                  const Icon(Icons.map, color: kPrimary),
+                  const SizedBox(width: 8),
+                ],
+              ),
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
           ),
-        ),
 
-        const SizedBox(height: 10),
+          const SizedBox(height: 10),
 
-        // تفاصيل الطلب + ملاحظات سريعة جاهزة
-        TextField(
-          controller: _detailsCtrl,
-          maxLines: 2,
-          decoration: InputDecoration(
-            labelText: 'تفاصيل الطلب / الملاحظات',
-            filled: true,
-            fillColor: Colors.white,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          TextField(
+            controller: _detailsCtrl,
+            maxLines: 2,
+            decoration: InputDecoration(
+              labelText: 'تفاصيل الطلب / الملاحظات',
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
           ),
-        ),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 6,
-          children: ['اتصل عند الوصول', 'لا ترن الجرس', 'توصيل عند الباب', 'معي فكة'].map((note) {
-            return ActionChip(
-              label: Text(note, style: const TextStyle(fontSize: 11)),
-              onPressed: () {
-                final cur = _detailsCtrl.text.trim();
-                _detailsCtrl.text = cur.isEmpty ? note : '$cur - $note';
-              },
-            );
-          }).toList(),
-        ),
-
-        const SizedBox(height: 8),
-
-        // كاميرا الروشتة/الأوردر + جدولة الموعد
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () async {
-                  final img = await ImagePicker().pickImage(
-                    source: ImageSource.camera,
-                    imageQuality: 45,
-                    maxWidth: 700,
-                  );
-                  if (img != null && mounted) {
-                    final bytes = await File(img.path).readAsBytes();
-                    setState(() => _orderPhotoBase64 = base64Encode(bytes));
-                  }
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            children: ['اتصل عند الوصول', 'لا ترن الجرس', 'توصيل عند الباب', 'معي فكة'].map((note) {
+              return ActionChip(
+                label: Text(note, style: const TextStyle(fontSize: 11)),
+                onPressed: () {
+                  final cur = _detailsCtrl.text.trim();
+                  _detailsCtrl.text = cur.isEmpty ? note : '$cur - $note';
                 },
-                icon: const Icon(Icons.camera_alt, color: kPrimary, size: 18),
-                label: Text(
-                  _orderPhotoBase64 == null ? 'تصوير روشتة / أوردر' : 'تم التصوير ✓',
-                  style: const TextStyle(color: kPrimary, fontSize: 12),
+              );
+            }).toList(),
+          ),
+
+          const SizedBox(height: 8),
+
+          // زر تصوير روشتة / أوردر (بدون جدولة)
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 44),
+              side: const BorderSide(color: kPrimary),
+            ),
+            onPressed: () async {
+              final img = await ImagePicker().pickImage(
+                source: ImageSource.camera,
+                imageQuality: 45,
+                maxWidth: 700,
+              );
+              if (img != null && mounted) {
+                final bytes = await File(img.path).readAsBytes();
+                setState(() => _orderPhotoBase64 = base64Encode(bytes));
+              }
+            },
+            icon: const Icon(Icons.camera_alt, color: kPrimary, size: 20),
+            label: Text(
+              _orderPhotoBase64 == null ? 'تصوير روشتة أو قائمة طلبات بالكاميرا' : 'تم إرفاق صورة الطلب ✓',
+              style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold),
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          // طريقة الدفع: كاش فقط أو تحويل للمندوب
+          Row(
+            children: [
+              Expanded(
+                child: ChoiceChip(
+                  label: const Center(child: Text('كاش عند الاستلام')),
+                  selected: _paymentMethod == 'cash',
+                  selectedColor: Colors.green.shade700,
+                  labelStyle: TextStyle(color: _paymentMethod == 'cash' ? Colors.white : Colors.black),
+                  onSelected: (_) => setState(() => _paymentMethod = 'cash'),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () async {
-                  final time = await showTimePicker(context: context, initialTime: TimeOfDay.now());
-                  if (time != null && mounted) {
-                    final now = DateTime.now();
-                    setState(() {
-                      _scheduledTime = DateTime(now.year, now.month, now.day, time.hour, time.minute);
-                    });
-                  }
-                },
-                icon: const Icon(Icons.schedule, color: kPrimary, size: 18),
-                label: Text(
-                  _scheduledTime == null
-                      ? 'طلب فوري (أو جدولة)'
-                      : 'مجدول ${_scheduledTime!.hour}:${_scheduledTime!.minute.toString().padLeft(2, '0')}',
-                  style: const TextStyle(color: kPrimary, fontSize: 12),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ChoiceChip(
+                  label: const Center(child: Text('تحويل للمندوب (إنستاباي/محفظة)')),
+                  selected: _paymentMethod == 'transfer',
+                  selectedColor: Colors.blue.shade800,
+                  labelStyle: TextStyle(
+                    color: _paymentMethod == 'transfer' ? Colors.white : Colors.black,
+                    fontSize: 11,
+                  ),
+                  onSelected: (_) => setState(() => _paymentMethod = 'transfer'),
                 ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 10),
+
+          Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: _promoCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'كود خصم',
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    suffixIcon: TextButton(onPressed: _applyPromoCode, child: const Text('تطبيق')),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _tipCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: 'إكرامية (ج)',
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          if (_distanceKm > 0) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: kPrimary.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  Text('المسافة: $_distanceKm كم', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text('الوقت: $_durationMin د', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text(
+                    'التكلفة: ${(_deliveryFee - _discountAmount).clamp(0, 99999).toInt()} ج',
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: kPrimary, fontSize: 15),
+                  ),
+                ],
               ),
             ),
           ],
-        ),
 
-        const SizedBox(height: 10),
+          const SizedBox(height: 14),
 
-        // طريقة الدفع: كاش فقط أو تحويل للمندوب (إنستاباي / محفظة)
-        Row(
-          children: [
-            Expanded(
-              child: ChoiceChip(
-                label: const Center(child: Text('كاش عند الاستلام')),
-                selected: _paymentMethod == 'cash',
-                selectedColor: Colors.green.shade700,
-                labelStyle: TextStyle(color: _paymentMethod == 'cash' ? Colors.white : Colors.black),
-                onSelected: (_) => setState(() => _paymentMethod = 'cash'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: ChoiceChip(
-                label: const Center(child: Text('تحويل للمندوب (إنستاباي/محفظة)')),
-                selected: _paymentMethod == 'transfer',
-                selectedColor: Colors.blue.shade800,
-                labelStyle: TextStyle(
-                  color: _paymentMethod == 'transfer' ? Colors.white : Colors.black,
-                  fontSize: 11,
-                ),
-                onSelected: (_) => setState(() => _paymentMethod = 'transfer'),
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 10),
-
-        // كود خصم + إكرامية
-        Row(
-          children: [
-            Expanded(
-              flex: 2,
-              child: TextField(
-                controller: _promoCtrl,
-                decoration: InputDecoration(
-                  labelText: 'كود خصم',
-                  filled: true,
-                  fillColor: Colors.white,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  suffixIcon: TextButton(onPressed: _applyPromoCode, child: const Text('تطبيق')),
+          // زر تأكيد وإرسال الطلب الآن + بجانبه زر إلغاء
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: SizedBox(
+                  height: 52,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: kPrimary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    onPressed: _isSubmitting ? null : _submitOrder,
+                    child: _isSubmitting
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : const Text('تأكيد وإرسال الطلب الآن', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: _tipCtrl,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: 'إكرامية (ج)',
-                  filled: true,
-                  fillColor: Colors.white,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 1,
+                child: SizedBox(
+                  height: 52,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red,
+                      side: const BorderSide(color: Colors.red, width: 1.5),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    onPressed: _isSubmitting ? null : _resetOrderForm,
+                    child: const Text('إلغاء', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-
-        if (_distanceKm > 0) ...[
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: kPrimary.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                Text('المسافة: $_distanceKm كم', style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text('الوقت: $_durationMin د', style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text(
-                  'التكلفة: ${(_deliveryFee - _discountAmount).clamp(0, 99999).toInt()} ج',
-                  style: const TextStyle(fontWeight: FontWeight.bold, color: kPrimary, fontSize: 15),
-                ),
-              ],
-            ),
+            ],
           ),
         ],
-
-        const SizedBox(height: 14),
-
-        SizedBox(
-          height: 52,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: kPrimary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            ),
-            onPressed: _isSubmitting ? null : _submitOrder,
-            child: _isSubmitting
-                ? const CircularProgressIndicator(color: Colors.white)
-                : const Text('تأكيد وإرسال الطلب الآن', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
   // ==================== التبويب 2: السلة والطلب النشط ====================
   Widget _buildCartAndActiveTab() {
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('orders')
-          .where('clientId', isEqualTo: _clientId)
-          .where('status', whereIn: ['pending', 'accepted', 'arrived_store', 'in_progress', 'arrived_client'])
-          .snapshots(),
-      builder: (context, snap) {
-        if (!snap.hasData) {
-          return const Center(child: CircularProgressIndicator(color: kPrimary));
-        }
-        final docs = snap.data!.docs;
-        if (docs.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+    return RefreshIndicator(
+      color: kPrimary,
+      onRefresh: () async {
+        await _cleanupExpiredPendingOrders();
+        if (mounted) setState(() {});
+      },
+      child: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('orders')
+            .where('clientId', isEqualTo: _clientId)
+            .where('status', whereIn: ['pending', 'accepted', 'arrived_store', 'in_progress', 'arrived_client'])
+            .snapshots(),
+        builder: (context, snap) {
+          if (!snap.hasData) {
+            return const Center(child: CircularProgressIndicator(color: kPrimary));
+          }
+          final docs = snap.data!.docs.where((d) => (d.data() as Map)['hiddenByClient'] != true).toList();
+          if (docs.isEmpty) {
+            return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               children: [
+                SizedBox(height: MediaQuery.of(context).size.height * 0.25),
                 const Icon(Icons.shopping_bag_outlined, size: 70, color: Colors.grey),
                 const SizedBox(height: 10),
-                const Text('لا يوجد طلب نشط حالياً في السلة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                const Center(
+                  child: Text('لا يوجد طلب نشط حالياً في السلة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                ),
                 const SizedBox(height: 12),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
-                  onPressed: () => setState(() => _tabIndex = 0),
-                  child: const Text('اطلب الآن من الرئيسية'),
+                Center(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
+                    onPressed: () => setState(() => _tabIndex = 0),
+                    child: const Text('اطلب الآن من الرئيسية'),
+                  ),
                 ),
               ],
-            ),
-          );
-        }
+            );
+          }
 
-        return ListView.builder(
-          padding: const EdgeInsets.all(14),
-          itemCount: docs.length,
-          itemBuilder: (_, i) {
-            final doc = docs[i];
-            final o = doc.data() as Map<String, dynamic>;
-            final String st = (o['status'] ?? 'pending').toString();
-            final String sType = (o['serviceType'] ?? 'normal').toString();
-            final Timestamp? createdAt = o['createdAt'] as Timestamp?;
-            final int elapsedSec = createdAt == null
-                ? 0
-                : DateTime.now().difference(createdAt.toDate()).inSeconds;
-            final int remainSec = (300 - elapsedSec).clamp(0, 300);
-            final bool canCancel = remainSec > 0 && (st == 'pending' || st == 'accepted');
-            final bool isRideOrBanota = sType == 'ride' || sType == 'banota';
+          return ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(14),
+            itemCount: docs.length,
+            itemBuilder: (_, i) {
+              final doc = docs[i];
+              final o = doc.data() as Map<String, dynamic>;
+              final String st = (o['status'] ?? 'pending').toString();
+              final String sType = (o['serviceType'] ?? 'normal').toString();
+              final num displayPrice = (o['totalPrice'] ?? o['price'] ?? o['deliveryFee'] ?? 0) as num;
+              final String pinStr = (o['deliveryPin'] ?? '').toString();
+              final Timestamp? createdAt = o['createdAt'] as Timestamp?;
+              final int elapsedSec = createdAt == null
+                  ? 0
+                  : DateTime.now().difference(createdAt.toDate()).inSeconds;
+              final int remainSec = (300 - elapsedSec).clamp(0, 300);
+              final bool canCancel = (remainSec > 0 || st == 'pending') && (st == 'pending' || st == 'accepted');
+              final bool isRideOrBanota = sType == 'ride' || sType == 'banota';
 
-            return Card(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              elevation: 3,
-              margin: const EdgeInsets.only(bottom: 14),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.delivery_dining, color: kPrimary, size: 28),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${o['categoryName'] ?? 'طلب'} (${o['totalPrice']} ج)',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: kPrimary),
-                          ),
-                        ),
-                        if (o['deliveryPin'] != null)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: Colors.amber.shade200,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
+              return Card(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                elevation: 3,
+                margin: const EdgeInsets.only(bottom: 14),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.delivery_dining, color: kPrimary, size: 28),
+                          const SizedBox(width: 8),
+                          Expanded(
                             child: Text(
-                              'كود التسليم: ${o['deliveryPin']}',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                              '${o['categoryName'] ?? 'طلب'} ($displayPrice ج)',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: kPrimary),
                             ),
                           ),
-                      ],
-                    ),
-                    const Divider(),
-                    Text('من: ${o['pickupAddress'] ?? ''}', style: const TextStyle(fontSize: 12.5)),
-                    if ((o['stopAddress'] ?? '').toString().isNotEmpty)
-                      Text('توقف عند: ${o['stopAddress']}', style: const TextStyle(fontSize: 12.5, color: Colors.orange)),
-                    Text('إلى: ${o['dropoffAddress'] ?? ''}', style: const TextStyle(fontSize: 12.5)),
-                    const SizedBox(height: 6),
-                    Text(
-                      'طريقة الدفع: ${o['paymentMethod'] == 'transfer' ? 'تحويل للمندوب (إنستاباي/محفظة)' : 'كاش عند الاستلام'}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.green),
-                    ),
-                    if ((o['driverName'] ?? '').toString().isNotEmpty) ...[
+                          if (pinStr.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: Colors.amber.shade200,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                'كود التسليم: $pinStr',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const Divider(),
+                      Text('من: ${o['pickupAddress'] ?? ''}', style: const TextStyle(fontSize: 12.5)),
+                      if ((o['stopAddress'] ?? '').toString().isNotEmpty)
+                        Text('توقف عند: ${o['stopAddress']}', style: const TextStyle(fontSize: 12.5, color: Colors.orange)),
+                      Text('إلى: ${o['dropoffAddress'] ?? ''}', style: const TextStyle(fontSize: 12.5)),
                       const SizedBox(height: 6),
                       Text(
-                        'الكابتن: ${o['driverName']} (${o['driverPhone'] ?? ''})',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                        'طريقة الدفع: ${o['paymentMethod'] == 'transfer' ? 'تحويل للمندوب (إنستاباي/محفظة)' : 'كاش عند الاستلام'}',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.green),
                       ),
-                    ],
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (canCancel)
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
-                            icon: const Icon(Icons.cancel, size: 18),
-                            label: Text(
-                              'إلغاء الطلب (${(remainSec ~/ 60)}:${(remainSec % 60).toString().padLeft(2, '0')})',
+                      if ((o['driverName'] ?? '').toString().isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'الكابتن: ${o['driverName']} (${o['driverPhone'] ?? ''})',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (canCancel)
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                              icon: const Icon(Icons.cancel, size: 18),
+                              label: Text(
+                                remainSec > 0
+                                    ? 'إلغاء الطلب (${(remainSec ~/ 60)}:${(remainSec % 60).toString().padLeft(2, '0')})'
+                                    : 'إلغاء الطلب',
+                              ),
+                              onPressed: () async {
+                                await doc.reference.update({
+                                  'status': 'cancelled',
+                                  'cancelledBy': 'client',
+                                  'hiddenByClient': true,
+                                });
+                                _snack('تم إلغاء الطلب بنجاح');
+                              },
                             ),
-                            onPressed: () async {
-                              await doc.reference.update({'status': 'cancelled', 'cancelledBy': 'client'});
-                              _snack('تم إلغاء الطلب بنجاح');
-                            },
-                          ),
-                        if (o['driverLat'] != null && o['driverLng'] != null)
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(backgroundColor: Colors.blue.shade800, foregroundColor: Colors.white),
-                            icon: const Icon(Icons.map, size: 18),
-                            label: const Text('تتبع الكابتن على خرائط جوجل'),
-                            onPressed: () => ClientHelpers.openGoogleMapsTrack(
-                              (o['driverLat'] as num).toDouble(),
-                              (o['driverLng'] as num).toDouble(),
+                          if (o['driverLat'] != null && o['driverLng'] != null)
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(backgroundColor: Colors.blue.shade800, foregroundColor: Colors.white),
+                              icon: const Icon(Icons.map, size: 18),
+                              label: const Text('تتبع الكابتن على خرائط جوجل'),
+                              onPressed: () => ClientHelpers.openGoogleMapsTrack(
+                                (o['driverLat'] as num).toDouble(),
+                                (o['driverLng'] as num).toDouble(),
+                              ),
                             ),
-                          ),
-                        if (o['driverId'] != null)
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
-                            icon: const Icon(Icons.chat, size: 18),
-                            label: const Text('شات الكابتن'),
+                          if (o['driverId'] != null)
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
+                              icon: const Icon(Icons.chat, size: 18),
+                              label: const Text('شات الكابتن'),
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ClientChatScreen(
+                                      chatDocPath: 'orders/${doc.id}/messages',
+                                      title: 'محادثة الكابتن ${o['driverName'] ?? ''}',
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          if ((o['driverPhone'] ?? '').toString().isNotEmpty)
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.call, size: 18, color: Colors.green),
+                              label: const Text('اتصال'),
+                              onPressed: () => ClientHelpers.callPhone(o['driverPhone']),
+                            ),
+                          if (isRideOrBanota && o['driverId'] != null)
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.share, size: 18),
+                              label: const Text('مشاركة الرحلة واتساب'),
+                              onPressed: () {
+                                ClientHelpers.openWhatsApp(
+                                  '',
+                                  'أتابع رحلتي الآن مع أسماء المصطفى:\nالكابتن: ${o['driverName'] ?? ''}\nهاتف الكابتن: ${o['driverPhone'] ?? ''}\nمن: ${o['pickupAddress']}\nإلى: ${o['dropoffAddress']}',
+                                );
+                              },
+                            ),
+                          if (isRideOrBanota && st != 'pending')
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade900, foregroundColor: Colors.white),
+                              icon: const Icon(Icons.sos, size: 18),
+                              label: const Text('استغاثة SOS'),
+                              onPressed: () async {
+                                final pos = await ClientHelpers.getCurrentPositionSafe();
+                                await FirebaseFirestore.instance.collection('sos_alerts').add({
+                                  'orderId': doc.id,
+                                  'clientId': _clientId,
+                                  'clientName': _clientName,
+                                  'clientPhone': _clientPhone,
+                                  'driverId': o['driverId'] ?? '',
+                                  'driverName': o['driverName'] ?? '',
+                                  'lat': pos?.latitude ?? o['pickupLat'],
+                                  'lng': pos?.longitude ?? o['pickupLng'],
+                                  'createdAt': FieldValue.serverTimestamp(),
+                                  'resolved': false,
+                                });
+                                _snack('تم إرسال استغاثة عاجلة للإدارة بموقعك الحي!', isError: true);
+                              },
+                            ),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(foregroundColor: Colors.deepOrange),
+                            icon: const Icon(Icons.report_problem, size: 18),
+                            label: const Text('شكوى سريعة للإدارة'),
                             onPressed: () {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => ClientChatScreen(
-                                    chatDocPath: 'orders/${doc.id}/messages',
-                                    title: 'محادثة الكابتن ${o['driverName'] ?? ''}',
+                                    chatDocPath: 'complaints/${doc.id}/messages',
+                                    title: 'شكوى عاجلة على الطلب #${doc.id.substring(0, 5)}',
                                   ),
                                 ),
                               );
                             },
                           ),
-                        if ((o['driverPhone'] ?? '').toString().isNotEmpty)
-                          OutlinedButton.icon(
-                            icon: const Icon(Icons.call, size: 18, color: Colors.green),
-                            label: const Text('اتصال'),
-                            onPressed: () => ClientHelpers.callPhone(o['driverPhone']),
-                          ),
-                        if (isRideOrBanota && o['driverId'] != null)
-                          OutlinedButton.icon(
-                            icon: const Icon(Icons.share, size: 18),
-                            label: const Text('مشاركة الرحلة واتساب'),
-                            onPressed: () {
-                              ClientHelpers.openWhatsApp(
-                                '',
-                                'أتابع رحلتي الآن مع أسماء المصطفى:\nالكابتن: ${o['driverName'] ?? ''}\nهاتف الكابتن: ${o['driverPhone'] ?? ''}\nمن: ${o['pickupAddress']}\nإلى: ${o['dropoffAddress']}',
-                              );
-                            },
-                          ),
-                        if (isRideOrBanota && st != 'pending')
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade900, foregroundColor: Colors.white),
-                            icon: const Icon(Icons.sos, size: 18),
-                            label: const Text('استغاثة SOS'),
-                            onPressed: () async {
-                              final pos = await ClientHelpers.getCurrentPositionSafe();
-                              await FirebaseFirestore.instance.collection('sos_alerts').add({
-                                'orderId': doc.id,
-                                'clientId': _clientId,
-                                'clientName': _clientName,
-                                'clientPhone': _clientPhone,
-                                'driverId': o['driverId'] ?? '',
-                                'driverName': o['driverName'] ?? '',
-                                'lat': pos?.latitude ?? o['pickupLat'],
-                                'lng': pos?.longitude ?? o['pickupLng'],
-                                'createdAt': FieldValue.serverTimestamp(),
-                                'resolved': false,
-                              });
-                              _snack('تم إرسال استغاثة عاجلة للإدارة بموقعك الحي!', isError: true);
-                            },
-                          ),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(foregroundColor: Colors.deepOrange),
-                          icon: const Icon(Icons.report_problem, size: 18),
-                          label: const Text('شكوى سريعة للإدارة'),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  // ==================== التبويب 3: طلباتي (الإحصائيات والتاريخ + حذف من العميل فقط) ====================
+  Widget _buildOrdersHistoryTab() {
+    return RefreshIndicator(
+      color: kPrimary,
+      onRefresh: () async {
+        if (mounted) setState(() {});
+      },
+      child: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('orders')
+            .where('clientId', isEqualTo: _clientId)
+            .snapshots(),
+        builder: (context, snap) {
+          if (!snap.hasData) {
+            return const Center(child: CircularProgressIndicator(color: kPrimary));
+          }
+          final docs = snap.data!.docs.where((d) => (d.data() as Map)['hiddenByClient'] != true).toList();
+          int totalCount = docs.length;
+          int completedCount = 0;
+          double totalSpent = 0;
+
+          for (final d in docs) {
+            final m = d.data() as Map<String, dynamic>;
+            if (m['status'] == 'completed') {
+              completedCount++;
+              totalSpent += ((m['totalPrice'] ?? m['price'] ?? 0) as num).toDouble();
+            }
+          }
+
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(14),
+            children: [
+              Row(
+                children: [
+                  _statCard('إجمالي الطلبات', '$totalCount', Icons.shopping_bag, kPrimary),
+                  const SizedBox(width: 8),
+                  _statCard('المكتملة', '$completedCount', Icons.check_circle, Colors.green),
+                  const SizedBox(width: 8),
+                  _statCard('المدفوعات', '${totalSpent.toInt()} ج', Icons.payments, Colors.blue),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Text('سجل وتاريخ طلباتك', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: kPrimary)),
+              const SizedBox(height: 8),
+              if (docs.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: Text('لا توجد طلبات في سجلك حالياً')),
+                ),
+              ...docs.map((d) {
+                final m = d.data() as Map<String, dynamic>;
+                final num p = (m['totalPrice'] ?? m['price'] ?? m['deliveryFee'] ?? 0) as num;
+                final Timestamp? ts = m['createdAt'] as Timestamp?;
+                final dtStr = ts == null
+                    ? ''
+                    : '${ts.toDate().year}/${ts.toDate().month}/${ts.toDate().day} - ${ts.toDate().hour}:${ts.toDate().minute.toString().padLeft(2, '0')}';
+
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      backgroundColor: kPrimary,
+                      child: Icon(Icons.receipt, color: Colors.white, size: 18),
+                    ),
+                    title: Text(
+                      '${m['categoryName'] ?? 'طلب'} - $p ج',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                    ),
+                    subtitle: Text('${m['dropoffAddress'] ?? ''}\n$dtStr', style: const TextStyle(fontSize: 11.5)),
+                    isThreeLine: true,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.refresh, color: kPrimary),
+                          tooltip: 'إعادة الطلب',
                           onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ClientChatScreen(
-                                  chatDocPath: 'complaints/${doc.id}/messages',
-                                  title: 'شكوى عاجلة على الطلب #${doc.id.substring(0, 5)}',
-                                ),
-                              ),
-                            );
+                            setState(() {
+                              _selectedType = (m['serviceType'] ?? 'normal').toString();
+                              _selectedCategoryName = (m['categoryName'] ?? 'مطاعم').toString();
+                              _pickupAddrCtrl.text = (m['pickupAddress'] ?? '').toString();
+                              _dropoffAddrCtrl.text = (m['dropoffAddress'] ?? '').toString();
+                              if (m['pickupLat'] != null) {
+                                _pickupLatLng = LatLng((m['pickupLat'] as num).toDouble(), (m['pickupLng'] as num).toDouble());
+                              }
+                              if (m['dropoffLat'] != null) {
+                                _dropoffLatLng = LatLng((m['dropoffLat'] as num).toDouble(), (m['dropoffLng'] as num).toDouble());
+                              }
+                              _tabIndex = 0;
+                            });
+                            _recalculateTrip();
+                            _snack('تم تجهيز بيانات الطلب السابق، اضغط تأكيد للإرسال');
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, color: Colors.red),
+                          tooltip: 'حذف من سجلي',
+                          onPressed: () async {
+                            await d.reference.update({'hiddenByClient': true});
+                            _snack('تم حذف الطلب من سجلك (يبقى محفوظاً لدى الإدارة)');
                           },
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  // ==================== التبويب 3: طلباتي (الإحصائيات والتاريخ) ====================
-  Widget _buildOrdersHistoryTab() {
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('orders')
-          .where('clientId', isEqualTo: _clientId)
-          .snapshots(),
-      builder: (context, snap) {
-        if (!snap.hasData) {
-          return const Center(child: CircularProgressIndicator(color: kPrimary));
-        }
-        final docs = snap.data!.docs;
-        int totalCount = docs.length;
-        int completedCount = 0;
-        double totalSpent = 0;
-
-        for (final d in docs) {
-          final m = d.data() as Map<String, dynamic>;
-          if (m['status'] == 'completed') {
-            completedCount++;
-            totalSpent += ((m['totalPrice'] ?? 0) as num).toDouble();
-          }
-        }
-
-        return ListView(
-          padding: const EdgeInsets.all(14),
-          children: [
-            Row(
-              children: [
-                _statCard('إجمالي الطلبات', '$totalCount', Icons.shopping_bag, kPrimary),
-                const SizedBox(width: 8),
-                _statCard('المكتملة', '$completedCount', Icons.check_circle, Colors.green),
-                const SizedBox(width: 8),
-                _statCard('المدفوعات', '${totalSpent.toInt()} ج', Icons.payments, Colors.blue),
-              ],
-            ),
-            const SizedBox(height: 14),
-            const Text('سجل وتاريخ طلباتك', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: kPrimary)),
-            const SizedBox(height: 8),
-            if (docs.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: Text('لم تقم بأي طلبات بعد')),
-              ),
-            ...docs.map((d) {
-              final m = d.data() as Map<String, dynamic>;
-              final Timestamp? ts = m['createdAt'] as Timestamp?;
-              final dtStr = ts == null
-                  ? ''
-                  : '${ts.toDate().year}/${ts.toDate().month}/${ts.toDate().day} - ${ts.toDate().hour}:${ts.toDate().minute.toString().padLeft(2, '0')}';
-
-              return Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: kPrimary,
-                    child: Icon(Icons.receipt, color: Colors.white, size: 18),
                   ),
-                  title: Text(
-                    '${m['categoryName'] ?? 'طلب'} - ${m['totalPrice'] ?? 0} ج',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                  ),
-                  subtitle: Text('${m['dropoffAddress'] ?? ''}\n$dtStr', style: const TextStyle(fontSize: 11.5)),
-                  isThreeLine: true,
-                  trailing: IconButton(
-                    icon: const Icon(Icons.refresh, color: kPrimary),
-                    tooltip: 'إعادة الطلب',
-                    onPressed: () {
-                      setState(() {
-                        _selectedType = (m['serviceType'] ?? 'normal').toString();
-                        _selectedCategoryName = (m['categoryName'] ?? 'مطاعم').toString();
-                        _pickupAddrCtrl.text = (m['pickupAddress'] ?? '').toString();
-                        _dropoffAddrCtrl.text = (m['dropoffAddress'] ?? '').toString();
-                        if (m['pickupLat'] != null) {
-                          _pickupLatLng = LatLng((m['pickupLat'] as num).toDouble(), (m['pickupLng'] as num).toDouble());
-                        }
-                        if (m['dropoffLat'] != null) {
-                          _dropoffLatLng = LatLng((m['dropoffLat'] as num).toDouble(), (m['dropoffLng'] as num).toDouble());
-                        }
-                        _tabIndex = 0;
-                      });
-                      _recalculateTrip();
-                      _snack('تم تجهيز بيانات الطلب السابق، اضغط تأكيد للإرسال');
-                    },
-                  ),
-                ),
-              );
-            }),
-          ],
-        );
-      },
+                );
+              }),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -1802,116 +1887,123 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
   // ==================== التبويب 4: حسابي والعروض والنقاط ====================
   Widget _buildAccountAndOffersTab() {
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [kPrimary, kAccent]),
-            borderRadius: BorderRadius.circular(18),
+    return RefreshIndicator(
+      color: kPrimary,
+      onRefresh: () async {
+        if (mounted) setState(() {});
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(14),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [kPrimary, kAccent]),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_clientName, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                Text(_clientPhone, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                const Divider(color: Colors.white24, height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('رصيد نقاط المكافآت', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                        Text(
+                          '$_clientPoints نقطة',
+                          style: const TextStyle(color: Colors.amber, fontSize: 22, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(backgroundColor: Colors.white, foregroundColor: kPrimary),
+                      icon: const Icon(Icons.redeem),
+                      label: const Text('استبدل النقاط بخصم'),
+                      onPressed: _redeemPointsForDiscount,
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(_clientName, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-              Text(_clientPhone, style: const TextStyle(color: Colors.white70, fontSize: 13)),
-              const Divider(color: Colors.white24, height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('رصيد نقاط المكافآت', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                      Text(
-                        '$_clientPoints نقطة',
-                        style: const TextStyle(color: Colors.amber, fontSize: 22, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.white, foregroundColor: kPrimary),
-                    icon: const Icon(Icons.redeem),
-                    label: const Text('استبدل النقاط بخصم'),
-                    onPressed: _redeemPointsForDiscount,
-                  ),
-                ],
+          const SizedBox(height: 14),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.card_giftcard, color: kPrimary, size: 30),
+              title: Text('كود الدعوة الخاص بك: $_referralCode', style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('شارك الكود مع أصدقائك واكسب نقاط مكافآت مع أول طلب لهم'),
+              trailing: IconButton(
+                icon: const Icon(Icons.share, color: kPrimary),
+                onPressed: () {
+                  ClientHelpers.openWhatsApp(
+                    '',
+                    'حمل تطبيق عميل أسماء المصطفى للتوصيل والمشاوير واستخدم كود الدعوة الخاص بي ($_referralCode) للحصول على خصم فوري!',
+                  );
+                },
               ),
-            ],
+            ),
           ),
-        ),
-        const SizedBox(height: 14),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.card_giftcard, color: kPrimary, size: 30),
-            title: Text('كود الدعوة الخاص بك: $_referralCode', style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('شارك الكود مع أصدقائك واكسب نقاط مكافآت مع أول طلب لهم'),
-            trailing: IconButton(
-              icon: const Icon(Icons.share, color: kPrimary),
-              onPressed: () {
-                ClientHelpers.openWhatsApp(
-                  '',
-                  'حمل تطبيق عميل أسماء المصطفى للتوصيل والمشاوير واستخدم كود الدعوة الخاص بي ($_referralCode) للحصول على خصم فوري!',
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.support_agent, color: kPrimary, size: 30),
+              title: const Text('شات الدعم المباشر مع الإدارة', style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('تواصل بالصوت والصورة والنص مع خدمة العملاء'),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ClientChatScreen(
+                      chatDocPath: 'support_chats/$_clientId/messages',
+                      title: 'الدعم الفني - إدارة أسماء المصطفى',
+                    ),
+                  ),
                 );
               },
             ),
           ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.support_agent, color: kPrimary, size: 30),
-            title: const Text('شات الدعم المباشر مع الإدارة', style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('تواصل بالصوت والصورة والنص مع خدمة العملاء'),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ClientChatScreen(
-                    chatDocPath: 'support_chats/$_clientId/messages',
-                    title: 'الدعم الفني - إدارة أسماء المصطفى',
-                  ),
-                ),
-              );
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.chat, color: Colors.green, size: 30),
+              title: const Text('تواصل معنا عبر واتساب', style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('للشكاوى والمقترحات السريعة'),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () async {
+                final cfg = await FirebaseFirestore.instance.collection('app_config').doc('master').get();
+                final phone = (cfg.data()?['supportWhatsapp'] ?? '201000000000').toString();
+                ClientHelpers.openWhatsApp(phone, 'مرحباً إدارة أسماء المصطفى، معكم العميل $_clientName');
+              },
+            ),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.red,
+              side: const BorderSide(color: Colors.red),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+            icon: const Icon(Icons.logout),
+            label: const Text('تسجيل الخروج', style: TextStyle(fontWeight: FontWeight.bold)),
+            onPressed: () async {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.clear();
+              if (mounted) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
+                  (_) => false,
+                );
+              }
             },
           ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.chat, color: Colors.green, size: 30),
-            title: const Text('تواصل معنا عبر واتساب', style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('للشكاوى والمقترحات السريعة'),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-            onTap: () async {
-              final cfg = await FirebaseFirestore.instance.collection('app_config').doc('master').get();
-              final phone = (cfg.data()?['supportWhatsapp'] ?? '201000000000').toString();
-              ClientHelpers.openWhatsApp(phone, 'مرحباً إدارة أسماء المصطفى، معكم العميل $_clientName');
-            },
-          ),
-        ),
-        const SizedBox(height: 16),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.red,
-            side: const BorderSide(color: Colors.red),
-            padding: const EdgeInsets.symmetric(vertical: 12),
-          ),
-          icon: const Icon(Icons.logout),
-          label: const Text('تسجيل الخروج', style: TextStyle(fontWeight: FontWeight.bold)),
-          onPressed: () async {
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.clear();
-            if (mounted) {
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
-                (_) => false,
-              );
-            }
-          },
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
