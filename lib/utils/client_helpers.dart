@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class ClientHelpers {
+  static const String defaultSupportWhatsapp = '01275232580';
   static final AudioPlayer _player = AudioPlayer();
   static final FlutterLocalNotificationsPlugin _notifs =
       FlutterLocalNotificationsPlugin();
@@ -123,7 +124,7 @@ class ClientHelpers {
       });
       final res = await http.get(
         uri,
-        headers: {'User-Agent': 'AsmaaClientApp/4.0'},
+        headers: {'User-Agent': 'AsmaaClientApp/5.0'},
       ).timeout(const Duration(seconds: 7));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -146,31 +147,35 @@ class ClientHelpers {
     return '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}';
   }
 
-  static Future<LatLng?> parseGoogleMapsLink(String input) async {
+  static Future<LatLng?> parseGoogleMapsLink(
+    String input, {
+    String fallbackPlaceName = '',
+  }) async {
     String text = input.trim();
-    if (text.isEmpty) return null;
 
     final urlMatch = RegExp(r'https?://[^\s]+').firstMatch(text);
     if (urlMatch != null) {
       String foundUrl = urlMatch.group(0)!;
-      if (foundUrl.contains('goo.gl') || foundUrl.contains('g.co')) {
-        try {
-          final client = http.Client();
-          final req = http.Request('GET', Uri.parse(foundUrl))..followRedirects = true;
-          final streamed = await client.send(req).timeout(const Duration(seconds: 8));
-          foundUrl = streamed.request?.url.toString() ?? foundUrl;
-          client.close();
-        } catch (_) {}
-      }
-      text = '$text $foundUrl';
+      try {
+        final res = await http.get(
+          Uri.parse(foundUrl),
+          headers: {
+            'User-Agent':
+                'Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36',
+          },
+        ).timeout(const Duration(seconds: 9));
+        final finalUrl = res.request?.url.toString() ?? '';
+        text = '$text $finalUrl ${res.body}';
+      } catch (_) {}
     }
 
     final patterns = [
-      RegExp(r'@(-?\d+\.\d+),(-?\d+\.\d+)'),
-      RegExp(r'[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)'),
-      RegExp(r'place/(-?\d+\.\d+),(-?\d+\.\d+)'),
-      RegExp(r'll=(-?\d+\.\d+),(-?\d+\.\d+)'),
-      RegExp(r'(-?\d{2}\.\d{3,}),\s*(-?\d{2}\.\d{3,})'),
+      RegExp(r'@(-?\d{2}\.\d{3,}),(-?\d{2}\.\d{3,})'),
+      RegExp(r'[?&]q=(-?\d{2}\.\d{3,}),(-?\d{2}\.\d{3,})'),
+      RegExp(r'place/(-?\d{2}\.\d{3,}),(-?\d{2}\.\d{3,})'),
+      RegExp(r'll=(-?\d{2}\.\d{3,}),(-?\d{2}\.\d{3,})'),
+      RegExp(r'\[null,null,(-?\d{2}\.\d{4,}),(-?\d{2}\.\d{4,})\]'),
+      RegExp(r'(-?\d{2}\.\d{4,}),\s*(-?\d{2}\.\d{4,})'),
     ];
 
     for (final p in patterns) {
@@ -178,11 +183,35 @@ class ClientHelpers {
       if (m != null) {
         final lat = double.tryParse(m.group(1)!);
         final lng = double.tryParse(m.group(2)!);
-        if (lat != null && lng != null) {
+        if (lat != null && lng != null && lat.abs() <= 90 && lng.abs() <= 180) {
           return LatLng(lat, lng);
         }
       }
     }
+
+    final query = fallbackPlaceName.trim();
+    if (query.isNotEmpty) {
+      try {
+        final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
+          'q': query,
+          'format': 'json',
+          'countrycodes': 'eg',
+          'limit': '1',
+        });
+        final res = await http
+            .get(uri, headers: {'User-Agent': 'AsmaaClientApp/5.0'})
+            .timeout(const Duration(seconds: 7));
+        if (res.statusCode == 200) {
+          final list = jsonDecode(res.body) as List;
+          if (list.isNotEmpty) {
+            final lat = double.tryParse(list[0]['lat'].toString());
+            final lng = double.tryParse(list[0]['lon'].toString());
+            if (lat != null && lng != null) return LatLng(lat, lng);
+          }
+        }
+      } catch (_) {}
+    }
+
     return null;
   }
 
@@ -240,25 +269,19 @@ class ClientHelpers {
   }
 
   static Future<void> openWhatsApp(String phone, String text) async {
-    String clean = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    final target = phone.trim().isEmpty ? defaultSupportWhatsapp : phone.trim();
+    String clean = target.replaceAll(RegExp(r'[^0-9]'), '');
     if (clean.startsWith('01')) clean = '2$clean';
     final encoded = Uri.encodeComponent(text);
-    final schemeUrl = clean.isEmpty
+    final schemeUrl = phone.trim() == 'SHARE_ONLY'
         ? 'whatsapp://send?text=$encoded'
         : 'whatsapp://send?phone=$clean&text=$encoded';
     try {
-      final launched = await launchUrl(
+      await launchUrl(
         Uri.parse(schemeUrl),
         mode: LaunchMode.externalApplication,
       );
-      if (launched) return;
     } catch (_) {}
-
-    final fallback = Uri.https('https://whatsapp.com', '/send', {
-      if (clean.isNotEmpty) 'phone': clean,
-      'text': text,
-    });
-    await launchUrl(fallback, mode: LaunchMode.externalApplication);
   }
 
   static Future<void> callPhone(String phone) async {
