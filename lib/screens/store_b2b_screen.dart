@@ -340,33 +340,22 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                             border: OutlineInputBorder(),
                           ),
                         ),
+                       const SizedBox(height: 8),
+                        TextField(
+                          controller: _orderPriceCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'قيمة الفاتورة (ج)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
                         const SizedBox(height: 8),
-                         Row(
-                          children: [
-                            Expanded(
-                              flex: 1,
-                              child: TextField(
-                                controller: _orderPriceCtrl,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'قيمة الفاتورة (ج)',
-                                  border: OutlineInputBorder(),
-                                ),
-                              ),
-                            
-
-                            const SizedBox(width: 8),
-                            Expanded(
-                              flex: 2,
-                              child: TextField(
-                                controller: _detailsCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'ملاحظات للمندوب',
-                                  border: OutlineInputBorder(),
-                                ),
-                              ),
-                            ),
-                          ],
+                        TextField(
+                          controller: _detailsCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'ملاحظات للمندوب',
+                            border: OutlineInputBorder(),
+                          ),
                         ),
                         const SizedBox(height: 12),
                         SizedBox(
