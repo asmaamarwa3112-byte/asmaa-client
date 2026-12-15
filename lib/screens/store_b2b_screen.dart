@@ -341,9 +341,10 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Row(
+                         Row(
                           children: [
                             Expanded(
+                              flex: 1,
                               child: TextField(
                                 controller: _orderPriceCtrl,
                                 keyboardType: TextInputType.number,
@@ -352,6 +353,8 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                                   border: OutlineInputBorder(),
                                 ),
                               ),
+                            
+
                             const SizedBox(width: 8),
                             Expanded(
                               flex: 2,
