@@ -1,26 +1,16 @@
-import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'client_b2b.dart';
 import 'screens/client_auth_screen.dart';
 import 'screens/home_order_screen.dart';
+import 'screens/store_b2b_screen.dart';
 import 'utils/client_helpers.dart';
-import 'store_b2b_screen.dart';
 
-const Color kClientPrimary = Color(0xFF880E4F);
-
-void main() {
-  runZonedGuarded(() async {
-    WidgetsFlutterBinding.ensureInitialized();
-    try {
-      await Firebase.initializeApp();
-    } catch (_) {}
-    try {
-      await ClientHelpers.initNotifications();
-    } catch (_) {}
-    runApp(const AsmaaClientApp());
-  }, (error, stack) {});
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  await ClientHelpers.initNotifications();
+  runApp(const AsmaaClientApp());
 }
 
 class AsmaaClientApp extends StatelessWidget {
@@ -29,16 +19,16 @@ class AsmaaClientApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      debugShowCheckedModeBanner: false,
       title: 'عميل أسماء المصطفى',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: kClientPrimary),
-        scaffoldBackgroundColor: const Color(0xFFFDF8FA),
+        primaryColor: const Color(0xFF880E4F),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF880E4F),
+          primary: const Color(0xFF880E4F),
+          secondary: const Color(0xFFD81B60),
+        ),
         useMaterial3: true,
-      ),
-      builder: (context, child) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: child ?? const SizedBox.shrink(),
       ),
       home: const ClientSplashGate(),
     );
@@ -53,30 +43,30 @@ class ClientSplashGate extends StatefulWidget {
 }
 
 class _ClientSplashGateState extends State<ClientSplashGate> {
+  static const Color kPrimary = Color(0xFF880E4F);
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _boot());
+    _go();
   }
 
-  Future<void> _boot() async {
+  Future<void> _go() async {
     await ClientHelpers.requestPermissionsOnce();
-    await Future.delayed(const Duration(milliseconds: 800));
+    await Future.delayed(const Duration(milliseconds: 700));
     final prefs = await SharedPreferences.getInstance();
-    final clientId = prefs.getString('client_id');
     final b2bStoreId = prefs.getString('b2b_store_id') ?? '';
-    if (b2bStoreId.isNotEmpty) {
-    return StoreB2BScreen(storeId: b2bStoreId);
-}
-  
-    final b2bStoreId = prefs.getString('b2b_store_id');
+    final clientId = prefs.getString('client_id') ?? '';
+
     if (!mounted) return;
-    if (b2bStoreId != null && b2bStoreId.isNotEmpty) {
+    if (b2bStoreId.isNotEmpty) {
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => B2BStorePortalScreen(storeId: b2bStoreId)),
+        MaterialPageRoute(
+          builder: (_) => StoreB2BScreen(storeId: b2bStoreId),
+        ),
       );
-    } else if (clientId != null && clientId.isNotEmpty) {
+    } else if (clientId.isNotEmpty) {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const HomeOrderScreen()),
@@ -91,26 +81,48 @@ class _ClientSplashGateState extends State<ClientSplashGate> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kClientPrimary,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: Image.asset('assets/logo.png', height: 110, width: 110, fit: BoxFit.cover),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'عميل أسماء المصطفى',
-              style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 20),
-            const CircularProgressIndicator(color: Colors.white),
-          ],
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFFDF8FA),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: Image.asset(
+                  'assets/logo.png',
+                  width: 120,
+                  height: 120,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const CircleAvatar(
+                    radius: 50,
+                    backgroundColor: kPrimary,
+                    child: Icon(
+                      Icons.local_mall,
+                      size: 55,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'عميل أسماء المصطفى',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: kPrimary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const CircularProgressIndicator(color: kPrimary),
+            ],
+          ),
         ),
       ),
     );
   }
 }
+
