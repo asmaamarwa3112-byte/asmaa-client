@@ -61,11 +61,41 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   String _clientPhone = '';
   int _clientPoints = 0;
   String _referralCode = '';
-
+    _checkForceUpdate();
+  
   Timer? _countdownTimer;
   StreamSubscription<QuerySnapshot>? _orderStatusSub;
   String _lastNotifiedStatus = '';
-
+  Future<void> _checkForceUpdate() async {
+    try {
+      const int currentBuild = 2;
+      final doc = await FirebaseFirestore.instance.collection('app_config').doc('master').get();
+      final cfg = doc.data() ?? {};
+      final int minBuild = ((cfg['clientMinBuild'] ?? 1) as num).toInt();
+      final String updateUrl = (cfg['clientUpdateUrl'] ?? '').toString();
+      if (currentBuild < minBuild && updateUrl.isNotEmpty && mounted) {
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: AlertDialog(
+              title: const Text('تحديث جديد متاح'),
+              content: const Text('يتوفر إصدار جديد من تطبيق عميل أسماء المصطفى، يرجى التحديث الآن للمتابعة.'),
+              actions: [
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
+                  onPressed: () => ClientHelpers.openWhatsApp('', updateUrl),
+                  child: const Text('تحديث الآن'),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+    } catch (_) {}
+  }
+  
   @override
   void initState() {
     super.initState();
