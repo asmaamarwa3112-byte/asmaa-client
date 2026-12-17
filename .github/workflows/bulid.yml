@@ -1,8 +1,8 @@
-name: Build Asmaa Client APK & AAB
+name: Build Asmaa Client APK
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -12,97 +12,20 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: temurin
+          java-version: 17
       - uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
-
-      - name: Setup Flutter Project
-        run: |
-          mkdir -p /tmp/bkp
-          cp -r * /tmp/bkp/
-          flutter create --platforms=android --org com.asmaa --project-name client .
-          cp -rf /tmp/bkp/* .
-          cp google-services.json android/app/google-services.json || true
-          flutter pub get
-      - name: Generate App Launcher Icons
-        run: dart run flutter_launcher_icons
-
-          dart run flutter_launcher_icons || true
-          find ~/.pub-cache -name "build.gradle" -exec sed -i 's/compileSdkVersion 33/compileSdkVersion 36/g; s/compileSdk = 33/compileSdk = 36/g' {} + || true
-
-      - name: Configure Android App Name, ID & Firebase
-        run: |
-          python3 - << 'EOF'
-          import os, re
-          manifest = "android/app/src/main/AndroidManifest.xml"
-          with open(manifest, "r", encoding="utf-8") as f:
-              text = f.read()
-          text = re.sub(r'android:label="[^"]*"', 'android:label="عميل أسماء المصطفى"', text, count=1)
-          perms = """
-          <uses-permission android:name="android.permission.INTERNET"/>
-          <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-          <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-          <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-          <uses-permission android:name="android.permission.CALL_PHONE"/>
-          <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-          <queries>
-              <package android:name="com.whatsapp" />
-              <package android:name="com.whatsapp.w4b" />
-              <intent>
-                  <action android:name="android.intent.intent.action.VIEW" />
-                  <data android:scheme="whatsapp" />
-              </intent>
-              <intent>
-                  <action android:name="android.intent.action.VIEW" />
-                  <data android:scheme="https" />
-              </intent>
-              <intent>
-                  <action android:name="android.intent.action.DIAL" />
-                  <data android:scheme="tel" />
-              </intent>
-          </queries>
-          """
-          text = text.replace("<application", perms + "\n    <application", 1)
-          with open(manifest, "w", encoding="utf-8") as f:
-              f.write(text)
-
-          if os.path.exists("android/settings.gradle.kts"):
-              with open("android/settings.gradle.kts", "r", encoding="utf-8") as f:
-                  st = f.read()
-              if "google-services" not in st:
-                  st = st.replace('plugins {', 'plugins {\n    id("com.google.gms.google-services") version "4.4.2" apply false', 1)
-                  with open("android/settings.gradle.kts", "w", encoding="utf-8") as f:
-                      f.write(st)
-
-          if os.path.exists("android/app/build.gradle.kts"):
-              with open("android/app/build.gradle.kts", "r", encoding="utf-8") as f:
-                  gt = f.read()
-              gt = gt.replace("flutter.minSdkVersion", "24")
-              gt = gt.replace("flutter.compileSdkVersion", "37")
-              gt = gt.replace("flutter.targetSdkVersion", "35")
-              gt = re.sub(r'namespace\s*=\s*"[^"]*"', 'namespace = "com.asmaa.client"', gt)
-              gt = re.sub(r'applicationId\s*=\s*"[^"]*"', 'applicationId = "com.asmaa.client"', gt)
-              if "google-services" not in gt:
-                   gt = gt.replace('plugins {', 'plugins {\n    id("com.google.gms.google-services")', 1)
-              gt = gt.replace("android {", "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n    packaging {\n        resources.excludes.add(\"META-INF/*\")\n    }", 1)
-              gt = gt.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n")
-              gt = gt + '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
-              with open("android/app/build.gradle.kts", "w", encoding="utf-8") as f:
-                 f.write(gt)
-          EOF
-
-      - name: Build APK & AAB
-        run: |
-          flutter build apk --release
-          flutter build appbundle --release
-          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Asmaa_Client.apk
-          cp build/app/outputs/bundle/release/app-release.aab build/app/outputs/bundle/release/Asmaa_Client.aab
-
+          channel: stable
+      - run: flutter create --org com.asmaa.client --project-name asmaa_client .
+      - run: mkdir -p assets android/app
+      - run: cp -f logo.png assets/logo.png || true
+      - run: cp -f google-services.json android/app/google-services.json || true
+      - run: python3 setup.py
+      - run: flutter pub get
+      - run: dart run flutter_launcher_icons
+      - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
-          name: Asmaa_Client_Releases
-          path: |
-            build/app/outputs/flutter-apk/Asmaa_Client.apk
-            build/app/outputs/bundle/release/Asmaa_Client.aab
+          name: asmaa-client-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
