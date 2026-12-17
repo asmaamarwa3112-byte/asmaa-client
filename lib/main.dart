@@ -1,15 +1,21 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'screens/client_auth_screen.dart';
 import 'screens/home_order_screen.dart';
 import 'screens/store_b2b_screen.dart';
 import 'utils/client_helpers.dart';
 
+const String kCurrentClientVersion = '1.0.0';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
-  await ClientHelpers.initNotifications();
+  try {
+    await ClientHelpers.initNotifications();
+  } catch (_) {}
   runApp(const AsmaaClientApp());
 }
 
@@ -51,9 +57,94 @@ class _ClientSplashGateState extends State<ClientSplashGate> {
     _go();
   }
 
+  Future<bool> _checkForceUpdate() async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('settings')
+          .doc('app_versions')
+          .get();
+      if (!doc.exists) return false;
+      final data = doc.data() ?? {};
+      final latestVersion =
+          (data['clientVersion'] ?? data['latestClientVersion'] ?? '')
+              .toString()
+              .trim();
+      final updateUrl =
+          (data['clientUpdateUrl'] ?? data['clientApkUrl'] ?? '')
+              .toString()
+              .trim();
+      final notes = (data['clientUpdateNotes'] ??
+              'يتوفر إصدار جديد من تطبيق أسماء المصطفى بمزايا وعروض جديدة.')
+          .toString();
+
+      if (latestVersion.isNotEmpty &&
+          latestVersion != kCurrentClientVersion &&
+          updateUrl.isNotEmpty) {
+        if (!mounted) return true;
+        await showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => PopScope(
+            canPop: false,
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: AlertDialog(
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18)),
+                title: const Row(
+                  children: [
+                    Icon(Icons.system_update, color: kPrimary),
+                    SizedBox(width: 8),
+                    Text('تحديث جديد متاح'),
+                  ],
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('الإصدار الجديد: $latestVersion',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    Text(notes),
+                  ],
+                ),
+                actions: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kPrimary,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.download),
+                      label: const Text('تحديث التطبيق الآن'),
+                      onPressed: () async {
+                        final uri = Uri.tryParse(updateUrl);
+                        if (uri != null) {
+                          await launchUrl(uri,
+                              mode: LaunchMode.externalApplication);
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   Future<void> _go() async {
     await ClientHelpers.requestPermissionsOnce();
-    await Future.delayed(const Duration(milliseconds: 700));
+    await Future.delayed(const Duration(milliseconds: 500));
+
+    final needsUpdate = await _checkForceUpdate();
+    if (needsUpdate || !mounted) return;
+
     final prefs = await SharedPreferences.getInstance();
     final b2bStoreId = prefs.getString('b2b_store_id') ?? '';
     final clientId = prefs.getString('client_id') ?? '';
@@ -84,7 +175,7 @@ class _ClientSplashGateState extends State<ClientSplashGate> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFFDF8FA),
+        backgroundColor: const Color(0xFFFFF8FA),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -125,4 +216,3 @@ class _ClientSplashGateState extends State<ClientSplashGate> {
     );
   }
 }
-
