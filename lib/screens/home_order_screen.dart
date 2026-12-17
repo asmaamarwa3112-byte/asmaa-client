@@ -505,124 +505,18 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     );
   }
 
-  Future<void> _pickLocationDialog(String target) async {
-    final linkCtrl = TextEditingController();
-    final manualAddrCtrl = TextEditingController();
-
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: 16,
-              right: 16,
-              top: 16,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    target == 'pickup'
-                        ? 'تحديد نقطة الانطلاق / الاستلام'
-                        : target == 'stop'
-                            ? 'تحديد نقطة التوقف في الطريق'
-                            : 'تحديد نقطة الوصول / التسليم',
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: kPrimary),
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green.shade700,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                    icon: const Icon(Icons.my_location),
-                    label: const Text('استخدام موقعي الحالي تلقائياً (GPS)'),
-                    onPressed: () async {
-                      final pos = await ClientHelpers.getCurrentPositionSafe();
-                      if (pos != null) {
-                        final ll = LatLng(pos.latitude, pos.longitude);
-                        final addr = await ClientHelpers.getAddressFromLatLng(pos.latitude, pos.longitude);
-                        _applyPickedPoint(target, ll, addr);
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.blue.shade800,
-                      side: BorderSide(color: Colors.blue.shade800, width: 1.4),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                    icon: const Icon(Icons.map),
-                    label: const Text('1. افتح تطبيق خرائط جوجل (للمشاركة أو النسخ)'),
-                    onPressed: () => ClientHelpers.openGoogleMapsPicker(),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: linkCtrl,
-                    decoration: InputDecoration(
-                      labelText: '2. الصق رابط خرائط جوجل هنا (اختياري لو كتبت الاسم)',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: const Icon(Icons.paste, color: kPrimary),
-                        onPressed: () async {
-                          final clip = await Clipboard.getData('text/plain');
-                          if (clip?.text != null) linkCtrl.text = clip!.text!;
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: manualAddrCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'اسم المكان / الشارع (مثال: ميدان التحرير، السيدة زينب)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: kPrimary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                    ),
-                    onPressed: () async {
-                      final parsed = await ClientHelpers.parseGoogleMapsLink(
-                        linkCtrl.text,
-                        fallbackPlaceName: manualAddrCtrl.text,
-                      );
-                      if (parsed == null) {
-                        _snack('يرجى لصق رابط صحيح أو كتابة اسم المكان/الشارع بوضوح', isError: true);
-                        return;
-                      }
-                      final addr = manualAddrCtrl.text.trim().isNotEmpty
-                          ? manualAddrCtrl.text.trim()
-                          : await ClientHelpers.getAddressFromLatLng(parsed.latitude, parsed.longitude);
-                      _applyPickedPoint(target, parsed, addr);
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    },
-                    child: const Text('تأكيد الموقع', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+          _isSurgeActive = cfg['isSurgeActive'] == true;
+        _surgePercent = ((cfg['surgePercent'] ?? 0) as num).toDouble();
+        final rawDisabled = List<String>.from(cfg['disabledServices'] ?? []);
+        final mappedDisabled = List<String>.from(cfg['disabledCategories'] ?? []);
+        if (rawDisabled.contains('normal')) {
+          mappedDisabled.addAll(['مطاعم', 'سوبرماركت', 'صيدليات', 'طلبات خاصة']);
+        }
+        if (rawDisabled.contains('ride')) mappedDisabled.add('وصلني مشوار');
+        if (rawDisabled.contains('banota')) mappedDisabled.add('مشوار بنوتة');
+        if (rawDisabled.contains('shipping')) mappedDisabled.add('اشحن أي حاجة');
+        _disabledCategories = mappedDisabled;
+        _disabledVehicles = List<String>.from(cfg['disabledVehicles'] ?? []);
 
   void _applyPickedPoint(String target, LatLng ll, String addr) {
     setState(() {
