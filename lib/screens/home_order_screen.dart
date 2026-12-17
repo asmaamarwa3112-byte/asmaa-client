@@ -123,7 +123,15 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         _isSurgeActive = cfg['isSurgeActive'] == true;
         _surgeReason = (cfg['surgeReason'] ?? 'وقت الذروة / المطر').toString();
         _surgePercent = ((cfg['surgePercent'] ?? 0) as num).toDouble();
-        _disabledCategories = List<String>.from(cfg['disabledCategories'] ?? []);
+        final rawDisabled = List<String>.from(cfg['disabledServices'] ?? []);
+        final mappedDisabled = List<String>.from(cfg['disabledCategories'] ?? []);
+        if (rawDisabled.contains('normal')) {
+          mappedDisabled.addAll(['مطاعم', 'سوبرماركت', 'صيدليات', 'طلبات خاصة']);
+        }
+        if (rawDisabled.contains('ride')) mappedDisabled.add('وصلني مشوار');
+        if (rawDisabled.contains('banota')) mappedDisabled.add('مشوار بنوتة');
+        if (rawDisabled.contains('shipping')) mappedDisabled.add('اشحن أي حاجة');
+        _disabledCategories = mappedDisabled;
         _disabledVehicles = List<String>.from(cfg['disabledVehicles'] ?? []);
         _adminBroadcast = (cfg['adminBroadcast'] ?? '').toString();
         if ((cfg['instructionsText'] ?? '').toString().isNotEmpty) {
@@ -505,18 +513,260 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     );
   }
 
-          _isSurgeActive = cfg['isSurgeActive'] == true;
-        _surgePercent = ((cfg['surgePercent'] ?? 0) as num).toDouble();
-        final rawDisabled = List<String>.from(cfg['disabledServices'] ?? []);
-        final mappedDisabled = List<String>.from(cfg['disabledCategories'] ?? []);
-        if (rawDisabled.contains('normal')) {
-          mappedDisabled.addAll(['مطاعم', 'سوبرماركت', 'صيدليات', 'طلبات خاصة']);
-        }
-        if (rawDisabled.contains('ride')) mappedDisabled.add('وصلني مشوار');
-        if (rawDisabled.contains('banota')) mappedDisabled.add('مشوار بنوتة');
-        if (rawDisabled.contains('shipping')) mappedDisabled.add('اشحن أي حاجة');
-        _disabledCategories = mappedDisabled;
-        _disabledVehicles = List<String>.from(cfg['disabledVehicles'] ?? []);
+            Future<void> _pickLocationDialog(String target) async {
+    LatLng center = target == 'pickup'
+        ? (_pickupLatLng ?? const LatLng(30.0444, 31.2357))
+        : (target == 'stop'
+            ? (_stopLatLng ?? _pickupLatLng ?? const LatLng(30.0444, 31.2357))
+            : (_dropoffLatLng ?? _pickupLatLng ?? const LatLng(30.0444, 31.2357)));
+
+    final searchCtrl = TextEditingController();
+    final mapCtrl = MapController();
+    List<Map<String, dynamic>> searchResults = [];
+    bool searching = false;
+    String resolvedAddress = '';
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.85,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.location_on, color: kPrimary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          target == 'pickup'
+                              ? 'حرك الخريطة لتحديد نقطة الانطلاق'
+                              : (target == 'stop'
+                                  ? 'حرك الخريطة لتحديد نقطة التوقف'
+                                  : 'حرك الخريطة لتحديد الوجهة'),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: searchCtrl,
+                          decoration: InputDecoration(
+                            hintText: 'ابحث باسم المكان أو الشارع أو المعلم...',
+                            isDense: true,
+                            prefixIcon: const Icon(Icons.search),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onSubmitted: (q) async {
+                            if (q.trim().isEmpty) return;
+                            setSt(() => searching = true);
+                            try {
+                              final uri = Uri.parse(
+                                  'https://openstreetmap.org{Uri.encodeComponent(q.trim())}&format=json&countrycodes=eg&limit=5&accept-language=ar');
+                              final res = await http.get(uri, headers: {
+                                'User-Agent': 'AsmaaClientApp/1.0'
+                              });
+                              if (res.statusCode == 200) {
+                                final list = jsonDecode(res.body) as List;
+                                setSt(() {
+                                  searchResults = list
+                                      .map((e) => {
+                                            'name': e['display_name'] ?? '',
+                                            'lat': double.tryParse(
+                                                    e['lat'].toString()) ??
+                                                30.0444,
+                                            'lng': double.tryParse(
+                                                    e['lon'].toString()) ??
+                                                31.2357,
+                                          })
+                                      .toList();
+                                });
+                              }
+                            } catch (_) {}
+                            setSt(() => searching = false);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton(
+                        style: IconButton.styleFrom(
+                          backgroundColor: kPrimary,
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(Icons.my_location),
+                        tooltip: 'موقعي الحالي',
+                        onPressed: () async {
+                          final pos =
+                              await ClientHelpers.getCurrentPositionSafe();
+                          if (pos != null) {
+                            final pt = LatLng(pos.latitude, pos.longitude);
+                            setSt(() {
+                              center = pt;
+                              resolvedAddress = 'موقعي الحالي (GPS)';
+                            });
+                            mapCtrl.move(pt, 16);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                if (searching)
+                  const Padding(
+                    padding: EdgeInsets.all(6),
+                    child: LinearProgressIndicator(color: kPrimary),
+                  ),
+                if (searchResults.isNotEmpty)
+                  Container(
+                    constraints: const BoxConstraints(maxHeight: 140),
+                    margin:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: searchResults.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final item = searchResults[i];
+                        return ListTile(
+                          dense: true,
+                          leading:
+                              const Icon(Icons.place, color: kPrimary, size: 18),
+                          title: Text(
+                            item['name'],
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          onTap: () {
+                            final pt = LatLng(item['lat'], item['lng']);
+                            setSt(() {
+                              center = pt;
+                              resolvedAddress = item['name'];
+                              searchResults = [];
+                            });
+                            mapCtrl.move(pt, 16);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                const SizedBox(height: 6),
+                Expanded(
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      FlutterMap(
+                        mapController: mapCtrl,
+                        options: MapOptions(
+                          initialCenter: center,
+                          initialZoom: 15.5,
+                          onPositionChanged: (pos, hasGesture) {
+                            if (hasGesture && pos.center != null) {
+                              center = pos.center!;
+                              resolvedAddress = '';
+                            }
+                          },
+                        ),
+                        children: [
+                          TileLayer(
+                            urlTemplate:
+                                'https://openstreetmap.org{z}/{x}/{y}.png',
+                            userAgentPackageName: 'com.asmaa.client',
+                          ),
+                        ],
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 36),
+                        child: Icon(
+                          Icons.location_pin,
+                          size: 46,
+                          color: Colors.red,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kPrimary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.check_circle),
+                      label: const Text(
+                        'تأكيد هذا الموقع',
+                        style: TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
+                      onPressed: () async {
+                        String finalAddr = resolvedAddress;
+                        if (finalAddr.isEmpty) {
+                          try {
+                            final uri = Uri.parse(
+                                'https://openstreetmap.org{center.latitude}&lon=${center.longitude}&format=json&accept-language=ar');
+                            final res = await http.get(uri, headers: {
+                              'User-Agent': 'AsmaaClientApp/1.0'
+                            });
+                            if (res.statusCode == 200) {
+                              final data = jsonDecode(res.body);
+                              finalAddr = (data['display_name'] ?? '')
+                                  .toString()
+                                  .split(',')
+                                  .take(3)
+                                  .join('، ');
+                            }
+                          } catch (_) {}
+                        }
+                        if (finalAddr.trim().isEmpty) {
+                          finalAddr =
+                              'موقع محدد على الخريطة (${center.latitude.toStringAsFixed(4)}, ${center.longitude.toStringAsFixed(4)})';
+                        }
+                        _applyPickedPoint(target, center, finalAddr);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   void _applyPickedPoint(String target, LatLng ll, String addr) {
     setState(() {
