@@ -12,7 +12,15 @@ const String kCurrentClientVersion = '1.0.0';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  await Firebase.initializeApp(
+    options: const FirebaseOptions(
+      apiKey: 'AIzaSyA4355QEY_krkJFE410LNC6MAv46dUXDo',
+      appId: '1:234683605477:android:13af30ba90e86397d5cf0c',
+      messagingSenderId: '234683605477',
+      projectId: 'asmaaelmostafa-83880',
+      storageBucket: 'asmaaelmostafa-83880.firebasestorage.app',
+    ),
+  );
   try {
     await ClientHelpers.initNotifications();
   } catch (_) {}
