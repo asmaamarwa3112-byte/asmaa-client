@@ -622,6 +622,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         padding: const EdgeInsets.all(12),
                         itemCount: items.length,
                         separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (context, idx) {
                       final d = items[idx];
                       final data = d.data();
                       final itemName = (data['name'] ?? '').toString();
@@ -653,6 +654,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                               ),
                         title: Text(itemName, style: const TextStyle(fontWeight: FontWeight.bold)),
                         subtitle: Text('$itemPrice ج.', style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold)),
+                        trailing: Row(
                         mainAxisSize:MainAxisSize.min,
                               children: [
                                 if (q > 0) ...[
