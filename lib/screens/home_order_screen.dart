@@ -100,9 +100,9 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     FirebaseFirestore.instance.collection('app_config').doc('master').snapshots().listen((doc) {
       if (!doc.exists || !mounted) return;
       final cfg = doc.data()!;
-      const int currentBuild = 4;
-      final int minBuild = ((cfg['clientMinBuild'] ?? 1) as num).toInt();
-      final String updateUrl = (cfg['clientUpdateUrl'] ?? '').toString();
+      const int currentBuild = 1;
+      final int minBuild = ((cfg['minClientVersion'] ?? cfg['clientMinBuild'] ?? 1) as num).toInt();
+      final String updateUrl = (cfg['clientUpdateUrl'] ?? '').toString().trim();
 
       final rawWaList = cfg['supportWhatsappList'];
       final List<Map<String, dynamic>> parsedWa = [];
@@ -123,18 +123,27 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
       setState(() {
         _isSurgeActive = cfg['isSurgeActive'] == true;
-        _surgeReason = (cfg['surgeReason'] ?? 'وقت الذروة / المطر').toString();
+        _surgeReason = (cfg['surgeReason'] ?? 'ذروة / وقت مزدحم').toString();
         _surgePercent = ((cfg['surgePercent'] ?? 0) as num).toDouble();
-        final rawDisabled = List<String>.from(cfg['disabledServices'] ?? []);
+
+        final rawDisabledRaw = cfg['disabledServices'] ?? cfg['disabledMap'];
+        final List<String> rawDisabled = [];
+        if (rawDisabledRaw is List) {
+          rawDisabled.addAll(rawDisabledRaw.map((e) => e.toString()));
+        } else if (rawDisabledRaw is Map) {
+          rawDisabledRaw.forEach((k, v) {
+            if (v == true) rawDisabled.add(k.toString());
+          });
+        }
+
         final mappedDisabled = List<String>.from(cfg['disabledCategories'] ?? []);
         if (rawDisabled.contains('normal')) {
-          mappedDisabled.addAll(['مطاعم', 'سوبرماركت', 'صيدليات', 'طلبات خاصة']);
+          mappedDisabled.addAll(['مطاعم', 'سوبرماركت', 'صيدليات', 'طلب مخصص']);
         }
         if (rawDisabled.contains('ride')) mappedDisabled.add('وصلني مشوار');
         if (rawDisabled.contains('banota')) mappedDisabled.add('مشوار بنوتة');
         if (rawDisabled.contains('shipping')) mappedDisabled.add('اشحن أي حاجة');
         _disabledCategories = mappedDisabled;
-        _disabledVehicles = List<String>.from(cfg['disabledVehicles'] ?? []);
         _adminBroadcast = (cfg['adminBroadcast'] ?? '').toString();
         if ((cfg['instructionsText'] ?? '').toString().isNotEmpty) {
           _instructionsText = cfg['instructionsText'].toString();
