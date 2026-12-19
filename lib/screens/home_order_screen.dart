@@ -624,22 +624,38 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         padding: const EdgeInsets.all(12),
                         itemCount: items.length,
                         separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (context, idx) {
-                          final d = items[idx];
-                          final data = d.data();
-                          final itemName = (data['name'] ?? '').toString();
-                          final itemPrice =
-                              ((data['price'] ?? 0) as num).toDouble();
-                          final q = qtyMap[d.id] ?? 0;
+                      final d = items[idx];
+                      final data = d.data();
+                      final itemName = (data['name'] ?? '').toString();
+                      final itemPrice = ((data['price'] ?? 0) as num).toDouble();
+                      final q = qtyMap[d.id] ?? 0;
+                      final String imgUrl = (data['imageUrl'] ?? '').toString();
+                      final String ik = (data['iconKey'] ?? 'restaurant').toString();
 
-                          return ListTile(
-                            title: Text(itemName,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold)),
-                            subtitle: Text('$itemPrice ج.م',
-                                style: const TextStyle(color: kPrimary)),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
+                      IconData itemIcon = Icons.restaurant;
+                      if (ik == 'drinks') itemIcon = Icons.local_cafe;
+                      else if (ik == 'sweets') itemIcon = Icons.cake;
+                      else if (ik == 'supermarket') itemIcon = Icons.shopping_cart;
+                      else if (ik == 'pharmacy') itemIcon = Icons.local_pharmacy;
+                      else if (ik == 'butcher') itemIcon = Icons.kebab_dining;
+                      else if (ik == 'vegetables') itemIcon = Icons.eco;
+                      else if (ik == 'electronics') itemIcon = Icons.devices;
+                      else if (ik == 'clothes') itemIcon = Icons.checkroom;
+                      else if (ik == 'gifts') itemIcon = Icons.card_giftcard;
+
+                      return ListTile(
+                        leading: imgUrl.isNotEmpty
+                            ? ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Image.network(imgUrl, width: 44, height: 44, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(itemIcon, color: kPrimary)),
+                              )
+                            : CircleAvatar(
+                                backgroundColor: kPrimary.withOpacity(0.1),
+                                child: Icon(itemIcon, color: kPrimary),
+                              ),
+                        title: Text(itemName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text('$itemPrice ج.', style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold)),
+
                               children: [
                                 if (q > 0) ...[
                                   IconButton(
