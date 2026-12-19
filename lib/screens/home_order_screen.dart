@@ -472,57 +472,82 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         itemCount: filtered.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (_, i) {
-                          final doc = filtered[i];
-                          final s = doc.data() as Map<String, dynamic>;
-                          final String name = (s['name'] ?? s['storeName'] ?? 'متجر').toString();
-                          final String addr = (s['address'] ?? '').toString();
-                          final double rating = ((s['rating'] ?? 5.0) as num).toDouble();
+                      final doc = filtered[i];
+                      final s = doc.data() as Map<String, dynamic>;
+                      final String name = (s['name'] ?? s['storeName'] ?? 'متجر').toString();
+                      final String addr = (s['address'] ?? '').toString();
+                      final double rating = ((s['rating'] ?? 5.0) as num).toDouble();
+                      final bool isOpen = s['isOpen'] != false;
+                      final String ik = (s['iconKey'] ?? '').toString();
 
-                          return Card(
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            child: ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor: kPrimary,
-                       child: Icon(
-                        s['iconKey'] == 'restaurant'
-                            ? Icons.restaurant
-                            : s['iconKey'] == 'pharmacy'
-                                ? Icons.local_pharmacy
-                                : s['iconKey'] == 'market'
-                                    ? Icons.shopping_cart
-                                    : s['iconKey'] == 'bakery'
-                                        ? Icons.bakery_dining
-                                        : Icons.storefront,
-                        color: Colors.white,
-                      ),
+                      IconData storeIcon = Icons.storefront;
+                      if (ik == 'restaurant') storeIcon = Icons.restaurant;
+                      else if (ik == 'drinks') storeIcon = Icons.local_cafe;
+                      else if (ik == 'sweets') storeIcon = Icons.cake;
+                      else if (ik == 'supermarket' || ik == 'market') storeIcon = Icons.shopping_cart;
+                      else if (ik == 'pharmacy') storeIcon = Icons.local_pharmacy;
+                      else if (ik == 'butcher') storeIcon = Icons.kebab_dining;
+                      else if (ik == 'vegetables') storeIcon = Icons.eco;
+                      else if (ik == 'electronics') storeIcon = Icons.devices;
+                      else if (ik == 'clothes') storeIcon = Icons.checkroom;
+                      else if (ik == 'gifts') storeIcon = Icons.card_giftcard;
+                      else if (ik == 'bakery') storeIcon = Icons.bakery_dining;
+
+                      return Card(
+                        color: isOpen ? Colors.white : Colors.grey.shade200,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: isOpen ? kPrimary : Colors.grey,
+                            child: Icon(storeIcon, color: Colors.white),
+                          ),
+                          title: Row(
+                            children: [
+                              Expanded(
+                                child: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
                               ),
-                              title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                              subtitle: Text('$addr\n⭐ ${rating.toStringAsFixed(1)}', style: const TextStyle(fontSize: 12)),
-                              isThreeLine: true,
-                              trailing: ElevatedButton(
-                                style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
-                            onPressed: () async {
-                        setState(() {
-                          _selectedStoreId = doc.id;
-                          _selectedStoreName = name;
-                          if (addr.isNotEmpty) _pickupAddrCtrl.text = addr;
-                          if (s['lat'] != null && s['lng'] != null) {
-                            _pickupLatLng = LatLng(
-                              (s['lat'] as num).toDouble(),
-                              (s['lng'] as num).toDouble(),
-                            );
-                          }
-                        });
-                        Navigator.pop(ctx);
-                        _recalculateTrip();
-                        await _openStoreMenuPicker(doc.id, name);
-                        _homeScrollCtrl.animateTo(260,
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeOut);
-                        _snack('تم اختيار ($name) كنقطة استلام');
-                      },
-                                child: const Text('اختيار'),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: isOpen ? Colors.green.shade100 : Colors.red.shade100,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  isOpen ? 'مفتوح' : 'مغلق',
+                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: isOpen ? Colors.green.shade800 : Colors.red.shade800),
+                                ),
                               ),
+                            ],
+                          ),
+                          subtitle: Text('$addr\n⭐ ${rating.toStringAsFixed(1)}', style: const TextStyle(fontSize: 11)),
+                          isThreeLine: true,
+                          trailing: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: isOpen ? kPrimary : Colors.grey,
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: !isOpen ? null : () async {
+                              setState(() {
+                                _selectedStoreId = doc.id;
+                                _selectedStoreName = name;
+                                if (addr.isNotEmpty) _pickupAddrCtrl.text = addr;
+                                if (s['lat'] != null && s['lng'] != null) {
+                                  _pickupLatLng = LatLng(
+                                    (s['lat'] as num).toDouble(),
+                                    (s['lng'] as num).toDouble(),
+                                  );
+                                }
+                              });
+                              Navigator.pop(ctx);
+                              _recalculateTrip();
+                              await _openStoreMenuPicker(doc.id, name);
+                              _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+                              _snack('تم اختيار ($name) كنقطة استلام');
+                            },
+                            child: Text(isOpen ? 'اختيار' : 'مغلق'),
+                          ),
+                        ),
+                      );
                             ),
                           );
                         },
@@ -1300,7 +1325,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     super.dispose();
   }
 
-  @override
+    @override
   Widget build(BuildContext context) {
     final pages = [
       _buildHomeTab(),
@@ -1309,32 +1334,72 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       _buildAccountAndOffersTab(),
     ];
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        backgroundColor: const Color(0xFFFDF8FA),
-        body: SafeArea(child: pages[_tabIndex]),
-        bottomNavigationBar: SafeArea(
-          child: BottomNavigationBar(
-            currentIndex: _tabIndex,
-            onTap: (i) {
-              ClientHelpers.playClick();
-              setState(() => _tabIndex = i);
-            },
-            type: BottomNavigationBarType.fixed,
-            selectedItemColor: kPrimary,
-            unselectedItemColor: Colors.grey.shade600,
-            selectedFontSize: 12,
-            unselectedFontSize: 11,
-            items: const [
-              BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'الرئيسية'),
-              BottomNavigationBarItem(icon: Icon(Icons.shopping_bag_rounded), label: 'السلة / النشط'),
-              BottomNavigationBarItem(icon: Icon(Icons.receipt_long_rounded), label: 'طلباتي'),
-              BottomNavigationBarItem(icon: Icon(Icons.person_rounded), label: 'حسابي والعروض'),
-            ],
+    return StreamBuilder<DocumentSnapshot>(
+      stream: FirebaseFirestore.instance.collection('app_config').doc('general').snapshots(),
+      builder: (context, cfgSnap) {
+        final cfgData = cfgSnap.data?.data() as Map<String, dynamic>? ?? {};
+        final isMaintenance = cfgData['maintenanceMode'] == true;
+
+        if (isMaintenance) {
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              backgroundColor: const Color(0xFFFFF8FA),
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: const [
+                      Icon(Icons.engineering_rounded, size: 80, color: kPrimary),
+                      SizedBox(height: 16),
+                      Text(
+                        'جاري تحديث النظام لتحسين الخدمة',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: kPrimary),
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'نعمل حالياً على إضافة تحسينات جديدة لتجربة أسرع، سنعود للعمل خلال دقائق قليلة.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 14, color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            backgroundColor: const Color(0xFFFFF8FA),
+            body: SafeArea(child: pages[_tabIndex]),
+            bottomNavigationBar: SafeArea(
+              child: BottomNavigationBar(
+                currentIndex: _tabIndex,
+                onTap: (i) {
+                  ClientHelpers.playClick();
+                  setState(() => _tabIndex = i);
+                },
+                type: BottomNavigationBarType.fixed,
+                selectedItemColor: kPrimary,
+                unselectedItemColor: Colors.grey.shade600,
+                selectedFontSize: 12,
+                unselectedFontSize: 11,
+                items: const [
+                  BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'الرئيسية'),
+                  BottomNavigationBarItem(icon: Icon(Icons.shopping_bag_rounded), label: 'السلة والمتابعة'),
+                  BottomNavigationBarItem(icon: Icon(Icons.receipt_long_rounded), label: 'طلباتي'),
+                  BottomNavigationBarItem(icon: Icon(Icons.person_rounded), label: 'حسابي'),
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -1490,24 +1555,59 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
           const SizedBox(height: 12),
 
           // شبكة الأقسام (تحترم قفل أي قسم من تطبيق المدير لحظياً)
-          StreamBuilder<QuerySnapshot>(
-            stream: FirebaseFirestore.instance.collection('custom_categories').where('isActive', isEqualTo: true).snapshots(),
-            builder: (context, snap) {
-              final activeBase = baseCategories.where((c) => !_disabledCategories.contains(c['name'])).toList();
-              final baseNames = activeBase.map((e) => e['name']).toSet();
-              final extraCats = (snap.data?.docs ?? [])
-                  .where((d) {
-                    final nm = (d['name'] ?? '').toString();
-                    return !baseNames.contains(nm) && !_disabledCategories.contains(nm);
-                  })
-                  .map((d) => {
-                        'type': 'normal',
-                        'name': (d['name'] ?? '').toString(),
-                        'sub': 'توصيل سريع',
-                        'icon': Icons.storefront,
-                        'color': kPrimary,
-                      })
-                  .toList();
+              StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance.collection('custom_categories').where('isActive', isEqualTo: true).snapshots(),
+      builder: (context, snap) {
+        final activeBase = baseCategories.where((c) => !_disabledCategories.contains(c['name'])).toList();
+        final baseNames = activeBase.map((e) => e['name']).toSet();
+        IconData mapIcon(String? k) {
+          switch (k) {
+            case 'restaurant': return Icons.restaurant;
+            case 'drinks': return Icons.local_cafe;
+            case 'sweets': return Icons.cake;
+            case 'supermarket': return Icons.shopping_cart;
+            case 'pharmacy': return Icons.local_pharmacy;
+            case 'butcher': return Icons.kebab_dining;
+            case 'vegetables': return Icons.eco;
+            case 'electronics': return Icons.devices;
+            case 'clothes': return Icons.checkroom;
+            case 'gifts': return Icons.card_giftcard;
+            default: return Icons.storefront;
+          }
+        }
+        Color mapColor(String? k) {
+          switch (k) {
+            case 'restaurant': return Colors.deepOrange;
+            case 'drinks': return Colors.brown;
+            case 'sweets': return Colors.pink;
+            case 'supermarket': return Colors.green;
+            case 'pharmacy': return Colors.teal;
+            case 'butcher': return Colors.red;
+            case 'vegetables': return Colors.lightGreen;
+            case 'electronics': return Colors.indigo;
+            case 'clothes': return Colors.purple;
+            case 'gifts': return Colors.amber;
+            default: return kPrimary;
+          }
+        }
+        final extraCats = (snap.data?.docs ?? [])
+            .where((d) {
+              final data = d.data() as Map<String, dynamic>;
+              final nm = (data['name'] ?? '').toString();
+              return nm.isNotEmpty && !baseNames.contains(nm) && !_disabledCategories.contains(nm);
+            })
+            .map((d) {
+              final data = d.data() as Map<String, dynamic>;
+              final ik = data['iconKey']?.toString();
+              return {
+                'type': 'normal',
+                'name': (data['name'] ?? '').toString(),
+                'sub': 'توصيل سريع',
+                'icon': mapIcon(ik),
+                'color': mapColor(ik),
+              };
+            })
+            .toList();
               final allCats = [...activeBase, ...extraCats];
 
               return GridView.builder(
