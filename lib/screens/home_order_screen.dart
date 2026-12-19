@@ -483,7 +483,18 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                             child: ListTile(
                               leading: const CircleAvatar(
                                 backgroundColor: kPrimary,
-                                child: Icon(Icons.store, color: Colors.white),
+                       child: Icon(
+                        s['iconKey'] == 'restaurant'
+                            ? Icons.restaurant
+                            : s['iconKey'] == 'pharmacy'
+                                ? Icons.local_pharmacy
+                                : s['iconKey'] == 'market'
+                                    ? Icons.shopping_cart
+                                    : s['iconKey'] == 'bakery'
+                                        ? Icons.bakery_dining
+                                        : Icons.storefront,
+                        color: Colors.white,
+                      ),
                               ),
                               title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
                               subtitle: Text('$addr\n⭐ ${rating.toStringAsFixed(1)}', style: const TextStyle(fontSize: 12)),
@@ -1234,9 +1245,9 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'surgeReason': _isSurgeActive ? _surgeReason : '',
         'storeId': _selectedStoreId,
         'storeName': _selectedStoreName,
-        'isStoreOrder': _selectedStoreId.isNotEmpty,
-        'storeStatus': _selectedStoreId.isNotEmpty ? 'preparing' : 'ready',
-        'isDedicatedB2B': _selectedStoreId.isNotEmpty,
+        'isStoreOrder': _selectedStoreId.isNotEmpty && !_selectedStoreId.startsWith('GEN_'),
+        'storeStatus': (_selectedStoreId.isNotEmpty && !_selectedStoreId.startsWith('GEN_')) ? 'preparing' : 'ready',
+        'isDedicatedB2B': _selectedStoreId.isNotEmpty && !_selectedStoreId.startsWith('GEN_'),
         'requiredGender': _selectedType == 'banota' ? 'female' : 'any',
         'details': _detailsCtrl.text.trim(),
         'pickupAddress': _pickupAddrCtrl.text.trim(),
