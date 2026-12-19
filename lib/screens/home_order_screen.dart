@@ -546,10 +546,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                             },
                             child: Text(isOpen ? 'اختيار' : 'مغلق'),
                           ),
-                        ),
-                      );
-                            ),
-                          );
+                         ),
                         },
                       );
                     },
