@@ -481,7 +481,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                           return Card(
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                             child: ListTile(
-                              leading: const CircleAvatar(
+                              leading: CircleAvatar(
                                 backgroundColor: kPrimary,
                        child: Icon(
                         s['iconKey'] == 'restaurant'
