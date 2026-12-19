@@ -311,7 +311,11 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
               ),
               children: [
                 TileLayer(
-                  urlTemplate: 'https://openstreetmap.org{z}/{x}/{y}.png',
+                urlTemplate: 'https://'
+              'server.arcgisonline'
+              '.com/ArcGIS/rest/services/'
+              'World_Street_Map/MapServer/'
+              'tile/{z}/{y}/{x}',
                   userAgentPackageName: 'com.asmaa.client',
                 ),
 
