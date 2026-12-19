@@ -1491,7 +1491,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
           // شبكة الأقسام (تحترم قفل أي قسم من تطبيق المدير لحظياً)
           StreamBuilder<QuerySnapshot>(
-            stream: FirebaseFirestore.instance.collection('categories').where('isActive', isEqualTo: true).snapshots(),
+            stream: FirebaseFirestore.instance.collection('custom_categories').where('isActive', isEqualTo: true).snapshots(),
             builder: (context, snap) {
               final activeBase = baseCategories.where((c) => !_disabledCategories.contains(c['name'])).toList();
               final baseNames = activeBase.map((e) => e['name']).toSet();
