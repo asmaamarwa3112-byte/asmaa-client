@@ -653,7 +653,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                               ),
                         title: Text(itemName, style: const TextStyle(fontWeight: FontWeight.bold)),
                         subtitle: Text('$itemPrice ج.', style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold)),
-
+                        mainAxisSize:MainAxisSize.min,
                               children: [
                                 if (q > 0) ...[
                                   IconButton(
