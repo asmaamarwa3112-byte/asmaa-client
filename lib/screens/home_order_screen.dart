@@ -697,8 +697,11 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         ),
                         children: [
                           TileLayer(
-                            urlTemplate:
-                                'https://openstreetmap.org{z}/{x}/{y}.png',
+                         urlTemplate: 'https://'
+              'server.arcgisonline'
+              '.com/ArcGIS/rest/services/'
+              'World_Street_Map/MapServer/'
+              'tile/{z}/{y}/{x}',
                             userAgentPackageName: 'com.asmaa.client',
                           ),
                         ],
@@ -1884,7 +1887,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         stream: FirebaseFirestore.instance
             .collection('orders')
             .where('clientId', isEqualTo: _clientId)
-            .where('status', whereIn: ['pending', 'accepted', 'arrived_store', 'in_progress', 'arrived_client'])
+            .where('status', whereIn: ['pending', 'accepted', 'arrived_store', 'picked_up', 'in_progress', 'arrived_client'])
             .snapshots(),
         builder: (context, snap) {
           if (!snap.hasData) {
@@ -2070,6 +2073,70 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                 _snack('تم إلغاء الطلب بنجاح');
                               },
                             ),
+                         if (o['driverLat'] != null && o['driverLng'] != null) ...[
+                        Container(
+                          height: 200,
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.grey.shade300),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: FlutterMap(
+                              options: MapOptions(
+                                initialCenter: LatLng(
+                                  (o['driverLat'] as num).toDouble(),
+                                  (o['driverLng'] as num).toDouble(),
+                                ),
+                                initialZoom: 15.0,
+                              ),
+                              children: [
+                                TileLayer(
+                                  urlTemplate: 'https://'
+                                      'server.arcgisonline'
+                                      '.com/ArcGIS/rest/services/'
+                                      'World_Street_Map/MapServer/'
+                                      'tile/{z}/{y}/{x}',
+                                  userAgentPackageName: 'com.asmaa.client',
+                                ),
+                                MarkerLayer(
+                                  markers: [
+                                    Marker(
+                                      point: LatLng(
+                                        (o['driverLat'] as num).toDouble(),
+                                        (o['driverLng'] as num).toDouble(),
+                                      ),
+                                      width: 48,
+                                      height: 48,
+                                      child: const Icon(
+                                        Icons.delivery_dining,
+                                        color: kPrimary,
+                                        size: 38,
+                                      ),
+                                    ),
+                                    if (o['dropoffLat'] != null && o['dropoffLng'] != null)
+                                      Marker(
+                                        point: LatLng(
+                                          (o['dropoffLat'] as num).toDouble(),
+                                          (o['dropoffLng'] as num).toDouble(),
+                                        ),
+                                        width: 44,
+                                        height: 44,
+                                        child: const Icon(
+                                          Icons.location_pin,
+                                          color: Colors.red,
+                                          size: 38,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                           if (o['driverLat'] != null && o['driverLng'] != null)
                             ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(backgroundColor: Colors.blue.shade800, foregroundColor: Colors.white),
