@@ -490,23 +490,26 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                               isThreeLine: true,
                               trailing: ElevatedButton(
                                 style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
-                                onPressed: () {
-                                  setState(() {
-                                    _selectedStoreId = doc.id;
-                                    _selectedStoreName = name;
-                                    if (addr.isNotEmpty) _pickupAddrCtrl.text = addr;
-                                    if (s['lat'] != null && s['lng'] != null) {
-                                      _pickupLatLng = LatLng(
-                                        (s['lat'] as num).toDouble(),
-                                        (s['lng'] as num).toDouble(),
-                                      );
-                                    }
-                                  });
-                                  Navigator.pop(ctx);
-                                  _recalculateTrip();
-                                  _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
-                                  _snack('تم اختيار ($name) كنقطة استلام!');
-                                },
+                            onPressed: () async {
+                        setState(() {
+                          _selectedStoreId = doc.id;
+                          _selectedStoreName = name;
+                          if (addr.isNotEmpty) _pickupAddrCtrl.text = addr;
+                          if (s['lat'] != null && s['lng'] != null) {
+                            _pickupLatLng = LatLng(
+                              (s['lat'] as num).toDouble(),
+                              (s['lng'] as num).toDouble(),
+                            );
+                          }
+                        });
+                        Navigator.pop(ctx);
+                        _recalculateTrip();
+                        await _openStoreMenuPicker(doc.id, name);
+                        _homeScrollCtrl.animateTo(260,
+                            duration: const Duration(milliseconds: 300),
+                            curve: Curves.easeOut);
+                        _snack('تم اختيار ($name) كنقطة استلام');
+                      },
                                 child: const Text('اختيار'),
                               ),
                             ),
@@ -523,7 +526,157 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       ),
     );
   }
+  Future<void> _openStoreMenuPicker(String storeId, String storeName) async {
+    final snap = await FirebaseFirestore.instance
+        .collection('stores')
+        .doc(storeId)
+        .collection('menu_items')
+        .where('isAvailable', isEqualTo: true)
+        .get();
 
+    if (snap.docs.isEmpty || !mounted) return;
+
+    final Map<String, int> qtyMap = {};
+    final items = snap.docs;
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (mCtx) => StatefulBuilder(
+        builder: (mCtx, setS) {
+          double itemsTotal = 0;
+          for (final d in items) {
+            final data = d.data();
+            final q = qtyMap[d.id] ?? 0;
+            final p = ((data['price'] ?? 0) as num).toDouble();
+            itemsTotal += q * p;
+          }
+
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: SafeArea(
+              child: SizedBox(
+                height: MediaQuery.of(mCtx).size.height * 0.72,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.restaurant_menu, color: kPrimary),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'أصناف ومنيو: $storeName',
+                              style: const TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.pop(mCtx),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    Expanded(
+                      child: ListView.separated(
+                        padding: const EdgeInsets.all(12),
+                        itemCount: items.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (context, idx) {
+                          final d = items[idx];
+                          final data = d.data();
+                          final itemName = (data['name'] ?? '').toString();
+                          final itemPrice =
+                              ((data['price'] ?? 0) as num).toDouble();
+                          final q = qtyMap[d.id] ?? 0;
+
+                          return ListTile(
+                            title: Text(itemName,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold)),
+                            subtitle: Text('$itemPrice ج.م',
+                                style: const TextStyle(color: kPrimary)),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (q > 0) ...[
+                                  IconButton(
+                                    icon: const Icon(Icons.remove_circle_outline,
+                                        color: Colors.red),
+                                    onPressed: () =>
+                                        setS(() => qtyMap[d.id] = q - 1),
+                                  ),
+                                  Text('$q',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16)),
+                                ],
+                                IconButton(
+                                  icon: const Icon(Icons.add_circle,
+                                      color: kPrimary),
+                                  onPressed: () =>
+                                      setS(() => qtyMap[d.id] = q + 1),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: kPrimary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          onPressed: () {
+                            final List<String> lines = [];
+                            for (final d in items) {
+                              final q = qtyMap[d.id] ?? 0;
+                              if (q > 0) {
+                                final data = d.data();
+                                final n = (data['name'] ?? '').toString();
+                                final p = ((data['price'] ?? 0) as num)
+                                    .toDouble();
+                                lines.add('$n × $q (${p * q} ج)');
+                              }
+                            }
+                            if (lines.isNotEmpty) {
+                              final summary =
+                                  'الأصناف المختارة:\n${lines.join('\n')}\nإجمالي الأصناف: $itemsTotal ج.م';
+                              final oldText = _detailsCtrl.text.trim();
+                              _detailsCtrl.text = oldText.isEmpty
+                                  ? summary
+                                  : '$summary\n$oldText';
+                            }
+                            Navigator.pop(mCtx);
+                          },
+                          child: Text(itemsTotal > 0
+                              ? 'تأكيد الأصناف ($itemsTotal ج.م)'
+                              : 'تخطي وكتابة الطلب يدوياً'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+  
             Future<void> _pickLocationDialog(String target) async {
     LatLng center = target == 'pickup'
         ? (_pickupLatLng ?? const LatLng(30.0444, 31.2357))
