@@ -1310,7 +1310,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
           final dLat = (dd['lat'] as num?)?.toDouble();
           final dLng = (dd['lng'] as num?)?.toDouble();
           if (dLat == null || dLng == null) continue;
-          final dist = ClientHelpers.calculateDistanceKm(_pickupLatLng!, LatLng(dLat, dLng));
+          final dist = Geolocator.distanceBetween(_pickupLatLng!.latitude, _pickupLatLng!.longitude, dLat, dLng) / 1000.0;
           // أولوية مندوب B2B ضمن 500 متر
           if (storeAssignedDrivers.contains(d.id) && dist <= 0.5) {
             targetDriverId = d.id;
