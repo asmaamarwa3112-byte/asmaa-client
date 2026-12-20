@@ -2982,8 +2982,9 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                 );
               }),
             ],
+           } 
           );
-        }
+        },
       ),
     );
   }
@@ -3231,6 +3232,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               }
             },
         ],
+       ),     
       ),
     );
   }
