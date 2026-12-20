@@ -2592,7 +2592,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         await doc.reference.update({
                           'status': 'cancelled',
                           'cancelledBy': 'client',
-                          'hiddenByClient': true,
+                          'hiddenByClient': !hasDriver,
                           if (hasDriver) 'compensationFee': compFee,
                         });
                         _snack(
@@ -2729,6 +2729,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                   'createdAt': FieldValue.serverTimestamp(),
                                   'resolved': false,
                                 });
+                               ClientHelpers.callPhone('122');
                                 if (!mounted) return;
                                 showDialog(
                                   context: context,
@@ -2817,18 +2818,31 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
           if (!snap.hasData) {
             return const Center(child: CircularProgressIndicator(color: kPrimary));
           }
-          final docs = snap.data!.docs.where((d) => (d.data() as Map)['hiddenByClient'] != true).toList();
-          int totalCount = docs.length;
-          int completedCount = 0;
-          double totalSpent = 0;
+     final allDocs = snap.data!.docs;
+      double unpaidPenalty = 0.0;
+      for (final d in allDocs) {
+        final m = d.data() as Map<String, dynamic>;
+        final comp = ((m['compensationFee'] ?? 0) as num).toDouble();
+        if (m['status'] == 'cancelled' && comp > 0 && m['feeCollected'] != true) {
+          unpaidPenalty += comp;
+        }
+      }
+      final docs = allDocs.where((d) {
+        final m = d.data() as Map<String, dynamic>;
+        final hasPenalty = m['status'] == 'cancelled' && ((m['compensationFee'] ?? 0) as num) > 0;
+        return m['hiddenByClient'] != true || hasPenalty;
+      }).toList();
+      int totalCount = docs.length;
+      int completedCount = 0;
+      double totalSpent = 0;
 
-          for (final d in docs) {
-            final m = d.data() as Map<String, dynamic>;
-            if (m['status'] == 'completed') {
-              completedCount++;
-              totalSpent += ((m['totalPrice'] ?? m['price'] ?? 0) as num).toDouble();
-            }
-          }
+      for (final d in docs) {
+        final m = d.data() as Map<String, dynamic>;
+        if (m['status'] == 'completed' || m['status'] == 'delivered') {
+          completedCount++;
+          totalSpent += ((m['totalPrice'] ?? m['price'] ?? 0) as num).toDouble();
+        }
+      }
 
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -2844,6 +2858,29 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                 ],
               ),
               const SizedBox(height: 14),
+              if (unpaidPenalty > 0) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.red.shade300),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.warning_amber_rounded, color: Colors.red),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'عليك غرامة إلغاء سابقة ($unpaidPenalty ج) سيتم إضافتها تلقائياً على طلبك القادم.',
+                      style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
               const Text('سجل وتاريخ طلباتك', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: kPrimary)),
               const SizedBox(height: 8),
               if (docs.isEmpty)
@@ -2867,7 +2904,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       child: Icon(Icons.receipt, color: Colors.white, size: 18),
                     ),
                     title: Text(
-                      '${m['categoryName'] ?? 'طلب'} - $p ج',
+                      '${m['categoryName'] ?? 'طلب'} - $p ج${(m['status'] == 'cancelled' && ((m['compensationFee'] ?? 0) as num) > 0) ? ' (ملغي - غرامة ${m['compensationFee']} ج)' : ''}',
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
                     ),
                     subtitle: Text('${m['dropoffAddress'] ?? ''}\n$dtStr', style: const TextStyle(fontSize: 11.5)),
@@ -2990,8 +3027,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
-                  QrImageView(
-                    data: 'ASMAA_REFERRAL:$_referralCode',
+                  data: 'Asmaa💞Elmostafa-$_referralCode',
                     version: QrVersions.auto,
                     size: 75,
                   ),
@@ -3000,7 +3036,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('كود الدعوة: $_referralCode', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        Text('كود الدعوة: Asmaa💞Elmostafa-$_referralCode',
                         const SizedBox(height: 4),
                         const Text(
                           'امسح الـ QR Code أو شارك الكود مع أصدقائك واكسب نقاط مكافآت',
@@ -3014,7 +3050,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     onPressed: () {
                       ClientHelpers.openWhatsApp(
                         'SHARE_ONLY',
-                        'حمل تطبيق عميل أسماء المصطفى للتوصيل والمشاوير واستخدم كود الدعوة الخاص بي ($_referralCode) للحصول على خصم فوري!',
+                         Text('كود الدعوة: Asmaa💞Elmostafa-$_referralCode',
                       );
                     },
                   ),
@@ -3158,6 +3194,111 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+class AsmaaAnimatedWatermark extends StatefulWidget {
+  final Widget child;
+  const AsmaaAnimatedWatermark({super.key, required this.child});
+
+  @override
+  State<AsmaaAnimatedWatermark> createState() => _AsmaaAnimatedWatermarkState();
+}
+
+class _AsmaaAnimatedWatermarkState extends State<AsmaaAnimatedWatermark>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _scaleAnim;
+  late final Animation<Offset> _slideAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 4),
+    )..repeat(reverse: true);
+    _scaleAnim = Tween<double>(begin: 0.94, end: 1.06).animate(
+      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
+    );
+    _slideAnim = Tween<Offset>(
+      begin: const Offset(-0.03, -0.02),
+      end: const Offset(0.03, 0.02),
+    ).animate(
+      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ClipRect(
+              child: SlideTransition(
+                position: _slideAnim,
+                child: ScaleTransition(
+                  scale: _scaleAnim,
+                  child: OverflowBox(
+                    maxWidth: 900,
+                    maxHeight: 1400,
+                    child: Transform.rotate(
+                      angle: -0.45,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(
+                          7,
+                          (_) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 28),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: List.generate(
+                                3,
+                                (_) => Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'أسماء 💞 مصطفى',
+                                      style: TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w900,
+                                        color: const Color(0xFF881337)
+                                            .withOpacity(0.11),
+                                      ),
+                                    ),
+                                    Text(
+                                      'ASMAA 💞 MOSTAFA',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 2,
+                                        color: const Color(0xFF881337)
+                                            .withOpacity(0.09),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        widget.child,
+      ],
     );
   }
 }
