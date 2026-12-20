@@ -3063,11 +3063,12 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Row(
-                children: [
-                  data: 'Asmaa💞Elmostafa-$_referralCode',
-                    version: QrVersions.auto,
-                    size: 75,
-                  ),
+              children: [
+              QrImageView(
+                data: 'Asmaa💞Elmostafa-$_referralCode',
+                version: QrVersions.auto,
+                size: 75,
+              ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
