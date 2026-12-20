@@ -121,10 +121,13 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       _lastSupportMsgId = doc.id;
 
       final data = doc.data();
-      if ((data['senderRole'] ?? '') != 'client') {
-        final txt = (data['text'] ?? '').toString();
-        ClientHelpers.playAlert();
-        _snack('📩 رسالة جديدة من الإدارة: ${txt.isEmpty ? "مرفق صوتي/صورة" : txt}');
+      final sender = (data['sender'] ?? data['senderRole'] ?? '').toString();
+    if (sender != 'client') {
+      final txt = (data['text'] ?? '').toString();
+      final body = txt.isEmpty ? 'أرسلت الإدارة صورة أو رسالة صوتية' : txt;
+      ClientHelpers.showInstantNotification('📩 رسالة جديدة من الإدارة', body);
+      _snack('📩 رسالة جديدة من الإدارة: $body');
+    }
       }
     });
   }
@@ -150,10 +153,13 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       _lastOrderMsgId = doc.id;
 
       final data = doc.data();
-      if ((data['senderRole'] ?? '') != 'client') {
-        final txt = (data['text'] ?? '').toString();
-        ClientHelpers.playAlert();
-        _snack('💬 رسالة من الكابتن: ${txt.isEmpty ? "مرفق صوتي/صورة" : txt}');
+      final sender = (data['sender'] ?? data['senderRole'] ?? '').toString();
+    if (sender != 'client') {
+      final txt = (data['text'] ?? '').toString();
+      final body = txt.isEmpty ? 'أرسل الكابتن صورة أو رسالة صوتية' : txt;
+      ClientHelpers.showInstantNotification('💬 رسالة من الكابتن', body);
+      _snack('💬 رسالة من الكابتن: $body');
+    }
       }
     });
   }
@@ -534,11 +540,39 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       if (!snap.hasData) {
                         return const Center(child: CircularProgressIndicator(color: kPrimary));
                       }
-                      final allDocs = snap.data!.docs;
-                      final filtered = allDocs.where((d) {
-                        final cat = (d['category'] ?? d['categoryName'] ?? '').toString();
-                        return cat.isEmpty || cat == categoryName;
-                      }).toList();
+        final allDocs = snap.data!.docs;
+        final refLat = _pickupLatLng?.latitude ?? _dropoffLatLng?.latitude;
+        final refLng = _pickupLatLng?.longitude ?? _dropoffLatLng?.longitude;
+
+        final filtered = allDocs.where((d) {
+          final data = d.data() as Map<String, dynamic>;
+          final cat = (data['category'] ?? data['categoryName'] ?? '').toString();
+          if (cat.isNotEmpty && cat != categoryName) return false;
+          if (refLat != null && refLng != null && data['lat'] != null && data['lng'] != null) {
+            final distMeters = Geolocator.distanceBetween(
+              refLat,
+              refLng,
+              (data['lat'] as num).toDouble(),
+              (data['lng'] as num).toDouble(),
+            );
+            return distMeters <= 15000; // في نطاق 15 كم فقط
+          }
+          return true;
+        }).toList();
+
+        if (refLat != null && refLng != null) {
+          filtered.sort((a, b) {
+            final da = a.data() as Map<String, dynamic>;
+            final db = b.data() as Map<String, dynamic>;
+            final distA = (da['lat'] != null && da['lng'] != null)
+                ? Geolocator.distanceBetween(refLat, refLng, (da['lat'] as num).toDouble(), (da['lng'] as num).toDouble())
+                : 999999.0;
+            final distB = (db['lat'] != null && db['lng'] != null)
+                ? Geolocator.distanceBetween(refLat, refLng, (db['lat'] as num).toDouble(), (db['lng'] as num).toDouble())
+                : 999999.0;
+            return distA.compareTo(distB);
+          });
+        }
 
                       if (filtered.isEmpty) {
                         return const Center(
@@ -978,26 +1012,25 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     alignment: Alignment.center,
                     children: [
                       FlutterMap(
-                        mapController: mapCtrl,
-                        options: MapOptions(
-                          initialCenter: center,
-                          initialZoom: 15.5,
-                          onPositionChanged: (pos, hasGesture) {
-                            if (hasGesture && pos.center != null) {
-                              center = pos.center!;
-                              resolvedAddress = '';
-                            }
-                          },
-                        ),
-                        children: [
-                          TileLayer(
-                         urlTemplate: 'https://'
-              'server.arcgisonline'
-              '.com/ArcGIS/rest/services/'
-              'World_Street_Map/MapServer/'
-              'tile/{z}/{y}/{x}',
-                            userAgentPackageName: 'com.asmaa.client',
-                          ),
+                    mapController: mapCtrl,
+                    options: MapOptions(
+                      initialCenter: center,
+                      initialZoom: 15.5,
+                      interactionOptions: const InteractionOptions(
+                        flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                      ),
+                      onPositionChanged: (pos, hasGesture) {
+                        if (hasGesture && pos.center != null) {
+                          center = pos.center!;
+                          resolvedAddress = '';
+                        }
+                      },
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate: 'https://google.com{x}&y={y}&z={z}',
+                        userAgentPackageName: 'com.asmaa.client',
+                      ),
                         ],
                       ),
                       const Padding(
@@ -1032,29 +1065,16 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                               ),
                               onPressed: () async {
-                                String finalAddr = resolvedAddress;
-                                if (finalAddr.isEmpty) {
-                                  try {
-                                    final uri = Uri.parse(
-                                      'https://openstreetmap.org{center.latitude}&lon=${center.longitude}&accept-language=ar',
-                                    );
-                                    final res = await http.get(uri, headers: {
-                                      'User-Agent': 'AsmaaClientApp/1.0',
-                                    });
-                                    if (res.statusCode == 200) {
-                                      final data = jsonDecode(res.body);
-                                      finalAddr = (data['display_name'] ?? '')
-                                          .toString()
-                                          .split(',')
-                                          .take(3)
-                                          .join('، ');
-                                    }
-                                  } catch (_) {}
-                                }
-                                if (finalAddr.trim().isEmpty) {
-                                  finalAddr =
-                                      'موقع محدد على الخريطة (${center.latitude.toStringAsFixed(4)}, ${center.longitude.toStringAsFixed(4)})';
-                                }
+                     String finalAddr = resolvedAddress.trim();
+                      if (finalAddr.isEmpty || finalAddr.contains('GPS')) {
+                        finalAddr = await ClientHelpers.getAddressFromLatLng(
+                          center.latitude,
+                          center.longitude,
+                        );
+                      }
+                      if (finalAddr.trim().isEmpty) {
+                        finalAddr = 'موقع محدد (${center.latitude.toStringAsFixed(4)}, ${center.longitude.toStringAsFixed(4)})';
+                      }
                                 _applyPickedPoint(target, center, finalAddr);
                                 if (ctx.mounted) Navigator.pop(ctx);
                               },
@@ -1346,7 +1366,22 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       final ok = await _ensureBanotaIdVerified();
       if (!ok) return;
     }
-
+    if (_selectedType == 'ride' || _selectedType == 'banota') {
+      final activeRides = await FirebaseFirestore.instance
+          .collection('orders')
+          .where('clientId', isEqualTo: _clientId)
+          .where('status', whereIn: ['pending', 'accepted', 'arrived_store', 'picked_up', 'in_progress', 'arrived_client'])
+          .get();
+      final hasActiveRide = activeRides.docs.any((d) {
+        final t = (d.data()['serviceType'] ?? '').toString();
+        return t == 'ride' || t == 'banota';
+      });
+      if (hasActiveRide) {
+        _snack('لديك مشوار نشط بالفعل، يرجى إنهاؤه أو إلغاؤه قبل طلب مشوار جديد', isError: true);
+        return;
+      }
+    }
+    
     setState(() => _isSubmitting = true);
     await ClientHelpers.playClick();
 
@@ -1540,7 +1575,9 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
           textDirection: TextDirection.rtl,
           child: Scaffold(
             backgroundColor: const Color(0xFFFFF8FA),
-            body: SafeArea(child: pages[_tabIndex]),
+            body: AsmaaAnimatedWatermark(
+          child: SafeArea(child: pages[_tabIndex]),
+        ),
             bottomNavigationBar: SafeArea(
               child: BottomNavigationBar(
                 currentIndex: _tabIndex,
