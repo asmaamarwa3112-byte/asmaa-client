@@ -3088,7 +3088,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     onPressed: () {
                       ClientHelpers.openWhatsApp(
                         'SHARE_ONLY',
-                         Text('كود الدعوة: Asmaa💞Elmostafa-$_referralCode',
+                         'كود الدعوة: Asmaa💞Elmostafa-$_referralCode',
                       );
                     },
                   ),
