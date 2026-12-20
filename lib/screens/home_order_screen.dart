@@ -128,7 +128,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       ClientHelpers.showInstantNotification('📩 رسالة جديدة من الإدارة', body);
       _snack('📩 رسالة جديدة من الإدارة: $body');
     }
-      }
     });
   }
 
@@ -160,7 +159,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       ClientHelpers.showInstantNotification('💬 رسالة من الكابتن', body);
       _snack('💬 رسالة من الكابتن: $body');
     }
-      }
     });
   }
   
