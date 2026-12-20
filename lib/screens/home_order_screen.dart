@@ -730,11 +730,12 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   }
   
             Future<void> _pickLocationDialog(String target) async {
+        final LatLng fallbackCenter = _pickupLatLng ?? _dropoffLatLng ?? const LatLng(30.0444, 31.2357);
     LatLng center = target == 'pickup'
-        ? (_pickupLatLng ?? const LatLng(30.0444, 31.2357))
+        ? (_pickupLatLng ?? fallbackCenter)
         : (target == 'stop'
-            ? (_stopLatLng ?? _pickupLatLng ?? const LatLng(30.0444, 31.2357))
-            : (_dropoffLatLng ?? _pickupLatLng ?? const LatLng(30.0444, 31.2357)));
+            ? (_stopLatLng ?? fallbackCenter)
+            : (_dropoffLatLng ?? fallbackCenter));
 
     final searchCtrl = TextEditingController();
     final mapCtrl = MapController();
@@ -931,54 +932,57 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     ],
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 50,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: kPrimary,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                    SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 50,
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: kPrimary,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              icon: const Icon(Icons.check_circle),
+                              label: const Text(
+                                'تأكيد هذا الموقع',
+                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                              ),
+                              onPressed: () async {
+                                String finalAddr = resolvedAddress;
+                                if (finalAddr.isEmpty) {
+                                  try {
+                                    final uri = Uri.parse(
+                                      'https://openstreetmap.org{center.latitude}&lon=${center.longitude}&accept-language=ar',
+                                    );
+                                    final res = await http.get(uri, headers: {
+                                      'User-Agent': 'AsmaaClientApp/1.0',
+                                    });
+                                    if (res.statusCode == 200) {
+                                      final data = jsonDecode(res.body);
+                                      finalAddr = (data['display_name'] ?? '')
+                                          .toString()
+                                          .split(',')
+                                          .take(3)
+                                          .join('، ');
+                                    }
+                                  } catch (_) {}
+                                }
+                                if (finalAddr.trim().isEmpty) {
+                                  finalAddr =
+                                      'موقع محدد على الخريطة (${center.latitude.toStringAsFixed(4)}, ${center.longitude.toStringAsFixed(4)})';
+                                }
+                                _applyPickedPoint(target, center, finalAddr);
+                                if (ctx.mounted) Navigator.pop(ctx);
+                              },
+                            ),
+                          ),
                         ),
-                      ),
-                      icon: const Icon(Icons.check_circle),
-                      label: const Text(
-                        'تأكيد هذا الموقع',
-                        style: TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.bold),
-                      ),
-                      onPressed: () async {
-                        String finalAddr = resolvedAddress;
-                        if (finalAddr.isEmpty) {
-                          try {
-                            final uri = Uri.parse(
-                                'https://openstreetmap.org{center.latitude}&lon=${center.longitude}&format=json&accept-language=ar');
-                            final res = await http.get(uri, headers: {
-                              'User-Agent': 'AsmaaClientApp/1.0'
-                            });
-                            if (res.statusCode == 200) {
-                              final data = jsonDecode(res.body);
-                              finalAddr = (data['display_name'] ?? '')
-                                  .toString()
-                                  .split(',')
-                                  .take(3)
-                                  .join('، ');
-                            }
-                          } catch (_) {}
-                        }
-                        if (finalAddr.trim().isEmpty) {
-                          finalAddr =
-                              'موقع محدد على الخريطة (${center.latitude.toStringAsFixed(4)}, ${center.longitude.toStringAsFixed(4)})';
-                        }
-                        _applyPickedPoint(target, center, finalAddr);
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      },
                     ),
-                  ),
-                ),
               ],
             ),
           ),
@@ -1272,6 +1276,52 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       final bool needsPin = !(_selectedType == 'ride' || _selectedType == 'banota');
       final String? deliveryPin = needsPin ? ClientHelpers.generatePin4() : null;
       final double netFee = (_deliveryFee - _discountAmount).clamp(0, 99999).toDouble();
+      String targetDriverId = '';
+      List<dynamic> storeAssignedDrivers = [];
+      double storeCommissionAmount = 0.0;
+      double storeVatAmount = 0.0;
+
+      if (_selectedStoreId.isNotEmpty && !_selectedStoreId.startsWith('GEN_')) {
+        final stDoc = await FirebaseFirestore.instance.collection('stores').doc(_selectedStoreId).get();
+        if (stDoc.exists) {
+          final st = stDoc.data()!;
+          storeAssignedDrivers = (st['assignedDrivers'] as List?) ?? [];
+          if (st['isB2B'] == true) {
+            final cType = (st['commissionType'] ?? 'percent').toString();
+            final cVal = ((st['commissionValue'] ?? 0) as num).toDouble();
+            final vRate = ((st['vatRate'] ?? 14) as num).toDouble();
+            storeCommissionAmount = cType == 'percent' ? (netFee * (cVal / 100.0)) : cVal;
+            storeVatAmount = storeCommissionAmount * (vRate / 100.0);
+          }
+        }
+      }
+
+      if (!isOpenZoneService) {
+        final drvSnap = await FirebaseFirestore.instance
+            .collection('drivers')
+            .where('isOnline', isEqualTo: true)
+            .where('isApproved', isEqualTo: true)
+            .where('specialty', isEqualTo: 'normal')
+            .get();
+
+        double bestDist = 15.0;
+        for (final d in drvSnap.docs) {
+          final dd = d.data();
+          final dLat = (dd['lat'] as num?)?.toDouble();
+          final dLng = (dd['lng'] as num?)?.toDouble();
+          if (dLat == null || dLng == null) continue;
+          final dist = ClientHelpers.calculateDistanceKm(_pickupLatLng!, LatLng(dLat, dLng));
+          // أولوية مندوب B2B ضمن 500 متر
+          if (storeAssignedDrivers.contains(d.id) && dist <= 0.5) {
+            targetDriverId = d.id;
+            break;
+          }
+          if (dist <= bestDist) {
+            bestDist = dist;
+            targetDriverId = d.id;
+          }
+        }
+      }
 
       await FirebaseFirestore.instance.collection('orders').add({
         'clientId': _clientId,
@@ -1311,6 +1361,11 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'orderPhotoBase64': _orderPhotoBase64,
         'hiddenByClient': false,
         'status': 'pending',
+        'targetDriverId': targetDriverId,
+        'assignedDrivers': storeAssignedDrivers,
+        'storeCommissionAmount': storeCommissionAmount,
+        'storeVatAmount': storeVatAmount,
+        'zone': _pickupAddrCtrl.text.trim(),
         'createdAt': FieldValue.serverTimestamp(),
       });
 
@@ -1470,6 +1525,42 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             ),
             const SizedBox(height: 8),
           ],
+          StreamBuilder<DocumentSnapshot>(
+            stream: FirebaseFirestore.instance.collection('app_config').doc('promo_banner').snapshots(),
+            builder: (context, promoSnap) {
+              final p = promoSnap.data?.data() as Map<String, dynamic>? ?? {};
+              if (p['isActive'] != true) return const SizedBox.shrink();
+              final targetZone = (p['targetZone'] ?? 'الكل').toString().trim();
+              final myZone = _pickupAddrCtrl.text + _dropoffAddrCtrl.text;
+              if (targetZone != 'الكل' && !myZone.contains(targetZone)) {
+                return const SizedBox.shrink();
+              }
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.deepOrange.shade50,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.deepOrange.shade400),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.local_fire_department, color: Colors.deepOrange, size: 28),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(p['title']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.deepOrange)),
+                          Text(p['message']?.toString() ?? '', style: const TextStyle(fontSize: 12, color: Colors.black87)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
 
           // شريط عنوان التوصيل التلقائي
           Container(
@@ -1652,6 +1743,14 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         } else {
                           _vehicleType = 'bike';
                         }
+  if ((_selectedType == 'ride' || _selectedType == 'banota') &&
+    _pickupAddrCtrl.text.isEmpty &&
+    _dropoffAddrCtrl.text.isNotEmpty) {
+  _pickupAddrCtrl.text = _dropoffAddrCtrl.text;
+  _pickupLatLng = _dropoffLatLng;
+  _dropoffAddrCtrl.clear();
+  _dropoffLatLng = null;
+}
                       });
                       _recalculateTrip();
                       if (_selectedType == 'normal') {
