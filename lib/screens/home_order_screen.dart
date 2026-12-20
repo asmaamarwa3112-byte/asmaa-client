@@ -84,7 +84,12 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   StreamSubscription<QuerySnapshot>? _orderStatusSub;
   StreamSubscription? _shareSub;
   String _lastNotifiedStatus = '';
-
+  StreamSubscription? _supportChatSub;
+  StreamSubscription? _orderChatSub;
+  String? _lastSupportMsgId;
+  String? _lastOrderMsgId;
+  String? _listeningOrderId;
+  
   @override
   void initState() {
     super.initState();
@@ -96,7 +101,63 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       if (mounted && _tabIndex == 1) setState(() {});
     });
   }
+  
+  void _initChatNotifications() {
+    if (_clientId.isEmpty) return;
+    _supportChatSub?.cancel();
+    _supportChatSub = FirebaseFirestore.instance
+        .collection('support_chats/$_clientId/messages')
+        .orderBy('createdAt', descending: true)
+        .limit(1)
+        .snapshots()
+        .listen((snap) {
+      if (snap.docs.isEmpty) return;
+      final doc = snap.docs.first;
+      if (_lastSupportMsgId == null) {
+        _lastSupportMsgId = doc.id;
+        return;
+      }
+      if (doc.id == _lastSupportMsgId) return;
+      _lastSupportMsgId = doc.id;
 
+      final data = doc.data();
+      if ((data['senderRole'] ?? '') != 'client') {
+        final txt = (data['text'] ?? '').toString();
+        ClientHelpers.playAlert();
+        _snack('📩 رسالة جديدة من الإدارة: ${txt.isEmpty ? "مرفق صوتي/صورة" : txt}');
+      }
+    });
+  }
+
+  void _watchActiveOrderChat(String orderId) {
+    if (_listeningOrderId == orderId) return;
+    _listeningOrderId = orderId;
+    _lastOrderMsgId = null;
+    _orderChatSub?.cancel();
+    _orderChatSub = FirebaseFirestore.instance
+        .collection('orders/$orderId/messages')
+        .orderBy('createdAt', descending: true)
+        .limit(1)
+        .snapshots()
+        .listen((snap) {
+      if (snap.docs.isEmpty) return;
+      final doc = snap.docs.first;
+      if (_lastOrderMsgId == null) {
+        _lastOrderMsgId = doc.id;
+        return;
+      }
+      if (doc.id == _lastOrderMsgId) return;
+      _lastOrderMsgId = doc.id;
+
+      final data = doc.data();
+      if ((data['senderRole'] ?? '') != 'client') {
+        final txt = (data['text'] ?? '').toString();
+        ClientHelpers.playAlert();
+        _snack('💬 رسالة من الكابتن: ${txt.isEmpty ? "مرفق صوتي/صورة" : txt}');
+      }
+    });
+  }
+  
   void _initMasterConfigListener() {
     FirebaseFirestore.instance.collection('app_config').doc('master').snapshots().listen((doc) {
       if (!doc.exists || !mounted) return;
@@ -267,6 +328,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     _clientPhone = prefs.getString('client_phone') ?? '';
 
     if (_clientId.isNotEmpty) {
+      _initChatNotifications();
       _referralCode = 'ASM${_clientPhone.length >= 4 ? _clientPhone.substring(_clientPhone.length - 4) : _clientId}';
       FirebaseFirestore.instance.collection('clients').doc(_clientId).snapshots().listen((doc) {
         if (doc.exists && mounted) {
@@ -1415,6 +1477,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     _countdownTimer?.cancel();
     _orderStatusSub?.cancel();
     _shareSub?.cancel();
+    _supportChatSub?.cancel();
+    _orderChatSub?.cancel();
     _homeScrollCtrl.dispose();
     _detailsCtrl.dispose();
     _pickupAddrCtrl.dispose();
@@ -2340,6 +2404,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             itemBuilder: (_, i) {
               final doc = docs[i];
               final o = doc.data() as Map<String, dynamic>;
+              _watchActiveOrderChat(doc.id);
               final String st = (o['status'] ?? 'pending').toString();
               final String sType = (o['serviceType'] ?? 'normal').toString();
               final num displayPrice = (o['totalPrice'] ?? o['price'] ?? o['deliveryFee'] ?? 0) as num;
