@@ -3235,6 +3235,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     ),
   );
   }
+  }
         
 class AsmaaAnimatedWatermark extends StatefulWidget {
   final Widget child;
