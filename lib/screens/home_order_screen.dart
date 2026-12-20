@@ -2486,8 +2486,13 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         final hasDriver =
                             (o['driverId'] ?? '').toString().isNotEmpty &&
                             st != 'pending';
-                        final compFee = ((_masterCfg['clientCancelCompensation'] ??
-                                    15) as num)
+                                                final cfgSnap = await FirebaseFirestore.instance
+                            .collection('app_config')
+                            .doc('master')
+                            .get();
+                        final compFee =
+                            ((cfgSnap.data()?['clientCancelCompensation'] ?? 15)
+                                    as num)
                                 .toDouble();
 
                         if (hasDriver) {
