@@ -2975,19 +2975,18 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                             await d.reference.update({'hiddenByClient': true});
                             _snack('تم حذف الطلب من سجلك (يبقى محفوظاً لدى الإدارة)');
                           },
-                        ),
-                      ],
-                    ),
+                        ),                    ],
                   ),
-                );
-              }),
-            ],
-           } 
-          );
-        },
-      ),
-    );
-  }
+                ),
+              );
+            }).toList(),
+          ],
+        );
+      },
+    ),
+  );
+}
+
 
   Widget _statCard(String title, String val, IconData icon, Color color) {
     return Expanded(
@@ -3228,14 +3227,12 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   context,
                   MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
                   (_) => false,
-                );
-              }
-            },
-        ],
-       ),     
-      ),
-    );
-  }
+          ),
+        ),
+      ],
+    ),
+  );
+}
 }
 class AsmaaAnimatedWatermark extends StatefulWidget {
   final Widget child;
