@@ -2863,7 +2863,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         if (m['status'] == 'cancelled' && comp > 0 && m['feeCollected'] != true) {
           unpaidPenalty += comp;
         }
-      }
+      
       final docs = allDocs.where((d) {
         final m = d.data() as Map<String, dynamic>;
         final hasPenalty = m['status'] == 'cancelled' && ((m['compensationFee'] ?? 0) as num) > 0;
