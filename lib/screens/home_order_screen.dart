@@ -2973,19 +2973,21 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                           tooltip: 'حذف من سجلي',
                           onPressed: () async {
                             await d.reference.update({'hiddenByClient': true});
-                            _snack('تم حذف الطلب من سجلك (يبقى محفوظاً لدى الإدارة)');
-                          },
-                        ),                    ],
+                         _snack('تم حذف الطلب من سجلك (يبقى محفوظاً لدى الإدارة)');
+                    },
                   ),
-                ),
-              );
-            }).toList(),
-          ],
-        );
-      },
-    ),
-  );
+                ],
+              ),
+            ),
+          );
+        }).toList(),
+      ],
+    );
+  },
+),
+);
 }
+
 
 
   Widget _statCard(String title, String val, IconData icon, Color color) {
@@ -3220,20 +3222,22 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             icon: const Icon(Icons.logout),
             label: const Text('تسجيل الخروج', style: TextStyle(fontWeight: FontWeight.bold)),
             onPressed: () async {
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.clear();
-              if (mounted) {
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
-                  (_) => false,
-          ),
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.clear();
+            if (mounted) {
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
+                (_) => false,
+              );
+            }
+          },
         ),
       ],
     ),
   );
-}
-}
+  }
+        
 class AsmaaAnimatedWatermark extends StatefulWidget {
   final Widget child;
   const AsmaaAnimatedWatermark({super.key, required this.child});
