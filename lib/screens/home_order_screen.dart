@@ -2983,7 +2983,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               }),
             ],
           );
-        },
+        }
       ),
     );
   }
@@ -3072,7 +3072,10 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('كود الدعوة: Asmaa💞Elmostafa-$_referralCode',
+        Text(
+  'كود الدعوة: Asmaa💞Elmostafa-$_referralCode',
+  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+),      
                         const SizedBox(height: 4),
                         const Text(
                           'امسح الـ QR Code أو شارك الكود مع أصدقائك واكسب نقاط مكافآت',
