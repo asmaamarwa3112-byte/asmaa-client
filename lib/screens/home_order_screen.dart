@@ -2974,22 +2974,20 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                           onPressed: () async {
                             await d.reference.update({'hiddenByClient': true});
                          _snack('تم حذف الطلب من سجلك (يبقى محفوظاً لدى الإدارة)');
-                    },
-                  ),
-                ],
+                      },
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ),
-        }
-      ],
+            );
+          }),
+        ],
+      );
+    },
+   ),
     );
-  },
-),
-);
-}
-
-
-
+    }
+        
   Widget _statCard(String title, String val, IconData icon, Color color) {
     return Expanded(
       child: Container(
