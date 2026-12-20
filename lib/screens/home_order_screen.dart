@@ -385,12 +385,28 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     if (_isSurgeActive && _surgePercent > 0) {
       fee = (fee * (1 + (_surgePercent / 100))).ceilToDouble();
     }
+    // التحقق من وجود غرامة إلغاء سابقة غير مدفوعة وإضافتها للسعر
+    double pendingPenalty = 0.0;
+    try {
+      final cancelledSnap = await FirebaseFirestore.instance
+          .collection('orders')
+          .where('clientId', isEqualTo: _clientId)
+          .where('status', isEqualTo: 'cancelled')
+          .get();
+      for (final d in cancelledSnap.docs) {
+        final data = d.data();
+        final comp = ((data['compensationFee'] ?? 0) as num).toDouble();
+        if (comp > 0 && data['feeCollected'] != true) {
+          pendingPenalty += comp;
+        }
+      }
+    } catch (_) {}
 
     if (mounted) {
       setState(() {
         _distanceKm = dist;
         _durationMin = mins;
-        _deliveryFee = fee;
+        _deliveryFee = fee + pendingPenalty;
       });
     }
   }
@@ -1369,7 +1385,19 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'zone': _pickupAddrCtrl.text.trim(),
         'createdAt': FieldValue.serverTimestamp(),
       });
-
+      // تصفير أي غرامات إلغاء سابقة بعد إضافتها على هذا الطلب
+      final oldCancelled = await FirebaseFirestore.instance
+          .collection('orders')
+          .where('clientId', isEqualTo: _clientId)
+          .where('status', isEqualTo: 'cancelled')
+          .get();
+      for (final d in oldCancelled.docs) {
+        final comp = ((d.data()['compensationFee'] ?? 0) as num).toDouble();
+        if (comp > 0 && d.data()['feeCollected'] != true) {
+          await d.reference.update({'feeCollected': true});
+        }
+      }
+    
       await ClientHelpers.playAlert();
       _resetOrderForm();
       setState(() => _tabIndex = 1);
@@ -2321,7 +2349,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   ? 0
                   : DateTime.now().difference(createdAt.toDate()).inSeconds;
               final int remainSec = (300 - elapsedSec).clamp(0, 300);
-              final bool canCancel = (remainSec > 0 || st == 'pending') && (st == 'pending' || st == 'accepted');
+              final bool canCancel = st != 'delivered' && st != 'cancelled';
               final bool isRideOrBanota = sType == 'ride' || sType == 'banota';
 
               return Card(
@@ -2454,13 +2482,55 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                     : 'إلغاء الطلب',
                               ),
                               onPressed: () async {
-                                await doc.reference.update({
-                                  'status': 'cancelled',
-                                  'cancelledBy': 'client',
-                                  'hiddenByClient': true,
-                                });
-                                _snack('تم إلغاء الطلب بنجاح');
-                              },
+                        final st = (o['status'] ?? '').toString();
+                        final hasDriver =
+                            (o['driverId'] ?? '').toString().isNotEmpty &&
+                            st != 'pending';
+                        final compFee = ((_masterCfg['clientCancelCompensation'] ??
+                                    15) as num)
+                                .toDouble();
+
+                        if (hasDriver) {
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => Directionality(
+                              textDirection: TextDirection.rtl,
+                              child: AlertDialog(
+                                title: const Text('تنبيه غرامة إلغاء'),
+                                content: Text(
+                                  'الكابتن قبل الطلب بالفعل. في حال الإلغاء الآن سيتم إضافة غرامة تعويض ($compFee ج) تلقائياً على طلبك القادم. هل تريد المتابعة؟',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: const Text('تراجع'),
+                                  ),
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.red,
+                                    ),
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    child: const Text('تأكيد الإلغاء بالغرامة'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                          if (confirm != true) return;
+                        }
+
+                        await doc.reference.update({
+                          'status': 'cancelled',
+                          'cancelledBy': 'client',
+                          'hiddenByClient': true,
+                          if (hasDriver) 'compensationFee': compFee,
+                        });
+                        _snack(
+                          hasDriver
+                              ? 'تم إلغاء الطلب وتسجيل غرامة $compFee ج على الطلب القادم'
+                              : 'تم إلغاء الطلب بنجاح',
+                        );
+                      },
                             ),
                          if (o['driverLat'] != null && o['driverLng'] != null) ...[
                         Container(
