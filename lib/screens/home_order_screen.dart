@@ -538,25 +538,26 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       if (!snap.hasData) {
                         return const Center(child: CircularProgressIndicator(color: kPrimary));
                       }
-        final allDocs = snap.data!.docs;
-        final refLat = _pickupLatLng?.latitude ?? _dropoffLatLng?.latitude;
-        final refLng = _pickupLatLng?.longitude ?? _dropoffLatLng?.longitude;
+          final allDocs = snap.data!.docs;
+          final refLat = _dropoffLatLng?.latitude ?? _pickupLatLng?.latitude;
+          final refLng = _dropoffLatLng?.longitude ?? _pickupLatLng?.longitude;
 
-        final filtered = allDocs.where((d) {
-          final data = d.data() as Map<String, dynamic>;
-          final cat = (data['category'] ?? data['categoryName'] ?? '').toString();
-          if (cat.isNotEmpty && cat != categoryName) return false;
-          if (refLat != null && refLng != null && data['lat'] != null && data['lng'] != null) {
-            final distMeters = Geolocator.distanceBetween(
-              refLat,
-              refLng,
-              (data['lat'] as num).toDouble(),
-              (data['lng'] as num).toDouble(),
-            );
-            return distMeters <= 15000; // في نطاق 15 كم فقط
-          }
-          return true;
-        }).toList();
+          final filtered = allDocs.where((d) {
+            final data = d.data() as Map<String, dynamic>;
+            final cat = (data['category'] ?? data['categoryName'] ?? '').toString();
+            if (cat.isNotEmpty && cat != categoryName) return false;
+            if (refLat != null && refLng != null) {
+              if (data['lat'] == null || data['lng'] == null) return false;
+              final distMeters = Geolocator.distanceBetween(
+                refLat,
+                refLng,
+                (data['lat'] as num).toDouble(),
+                (data['lng'] as num).toDouble(),
+              );
+              return distMeters <= 7000; // في نطاق 7 كم فقط من العميل
+            }
+            return true;
+          }).toList();
 
         if (refLat != null && refLng != null) {
           filtered.sort((a, b) {
@@ -1026,7 +1027,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     ),
                     children: [
                       TileLayer(
-                        urlTemplate: 'https://cartocdn.com{z}/{x}/{y}@2x.png',
+                         urlTemplate:
+                        'https://arcgisonline.com{z}/{y}/{x}',
                         userAgentPackageName: 'com.asmaa.client',
                       ),
                         ],
@@ -1065,12 +1067,15 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                             'فتح الموقع في خرائط جوجل',
                             style: TextStyle(fontWeight: FontWeight.bold),
                           ),
-                          onPressed: () {
-                            ClientHelpers.openMapsAt(
-                              center.latitude,
-                              center.longitude,
-                            );
-                          },
+                    onPressed: () async {
+                    final uri = Uri.parse(
+                   'https://google.com{center.latitude},${center.longitude}',
+                    );
+                    await launchUrl(
+                      uri,
+                      mode: LaunchMode.externalApplication,
+                    );
+                  },
                         ),
                       ),
                       const SizedBox(height: 8),
