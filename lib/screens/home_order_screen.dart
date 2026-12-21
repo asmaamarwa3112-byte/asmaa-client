@@ -539,40 +539,90 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       if (!snap.hasData) {
                         return const Center(child: CircularProgressIndicator(color: kPrimary));
                       }
+              String normAr(String s) => s
+              .replaceAll('أ', 'ا')
+              .replaceAll('إ', 'ا')
+              .replaceAll('آ', 'ا')
+              .replaceAll('ة', 'ه')
+              .replaceAll('ى', 'ي')
+              .trim();
+
           final allDocs = snap.data!.docs;
-          final refLat = _dropoffLatLng?.latitude ?? _pickupLatLng?.latitude;
-          final refLng = _dropoffLatLng?.longitude ?? _pickupLatLng?.longitude;
+          final rawClientAddr = _dropoffAddrCtrl.text.trim().isNotEmpty
+              ? _dropoffAddrCtrl.text.trim()
+              : _pickupAddrCtrl.text.trim();
+          final clientAddr = normAr(rawClientAddr);
+
+          const zones = [
+            'مدينه نصر',
+            'المقطم',
+            'الاسمرات',
+            'التجمع',
+            'الرحاب',
+            'مدينتي',
+            'مصر الجديده',
+            'المعادي',
+            'حلوان',
+            'شبرا',
+            'العبور',
+            'الشروق',
+            'الهرم',
+            'فيصل',
+            'المهندسين',
+            'الدقي',
+            'اكتوبر',
+            'زايد',
+            'وسط البلد',
+            'الزمالك',
+            'عين شمس',
+            'المطريه',
+            'الزيتون',
+            'حدائق القبه',
+            'العباسيه',
+            'المنيل',
+            'دار السلام',
+            'البساتين',
+            'طره',
+            '15 مايو',
+            'بدر',
+            'العاصمه الاداريه',
+          ];
+
+          String clientZone = '';
+          for (final z in zones) {
+            if (clientAddr.contains(z)) {
+              clientZone = z;
+              break;
+            }
+          }
 
           final filtered = allDocs.where((d) {
             final data = d.data() as Map<String, dynamic>;
-            final cat = (data['category'] ?? data['categoryName'] ?? '').toString();
+            final cat =
+                (data['category'] ?? data['categoryName'] ?? '').toString();
             if (cat.isNotEmpty && cat != categoryName) return false;
-            if (refLat != null && refLng != null) {
-              if (data['lat'] == null || data['lng'] == null) return false;
-              final distMeters = Geolocator.distanceBetween(
-                refLat,
-                refLng,
-                (data['lat'] as num).toDouble(),
-                (data['lng'] as num).toDouble(),
-              );
-              return distMeters <= 7000; // في نطاق 7 كم فقط من العميل
+
+            final storeZone = normAr(
+              (data['zone'] ?? data['area'] ?? '').toString(),
+            );
+            final storeAddr = normAr(
+              '${data['zone'] ?? ''} ${data['area'] ?? ''} ${data['address'] ?? ''}',
+            );
+
+            if (clientZone.isNotEmpty) {
+              if (storeZone.isNotEmpty) {
+                return storeZone.contains(clientZone) ||
+                    clientZone.contains(storeZone);
+              }
+              return storeAddr.contains(clientZone);
             }
+
+            if (clientAddr.isNotEmpty && storeZone.isNotEmpty) {
+              return clientAddr.contains(storeZone);
+            }
+
             return true;
           }).toList();
-
-        if (refLat != null && refLng != null) {
-          filtered.sort((a, b) {
-            final da = a.data() as Map<String, dynamic>;
-            final db = b.data() as Map<String, dynamic>;
-            final distA = (da['lat'] != null && da['lng'] != null)
-                ? Geolocator.distanceBetween(refLat, refLng, (da['lat'] as num).toDouble(), (da['lng'] as num).toDouble())
-                : 999999.0;
-            final distB = (db['lat'] != null && db['lng'] != null)
-                ? Geolocator.distanceBetween(refLat, refLng, (db['lat'] as num).toDouble(), (db['lng'] as num).toDouble())
-                : 999999.0;
-            return distA.compareTo(distB);
-          });
-        }
 
                       if (filtered.isEmpty) {
                         return const Center(
@@ -1029,7 +1079,10 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     children: [
                       TileLayer(
                          urlTemplate:
-                        'https://arcgisonline.com{z}/{y}/{x}',
+                      'https://'
+                      'a.basemaps.'
+                      'cartocdn'
+                      '.com/rastertiles/voyager/{z}/{x}/{y}.png',
                         userAgentPackageName: 'com.asmaa.client',
                       ),
                         ],
@@ -1063,22 +1116,29 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          icon: const Icon(Icons.map_outlined),
-                          label: const Text(
-                            'فتح الموقع في خرائط جوجل',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                    onPressed: () async {
-                    final uri = Uri.parse(
-                   'https://google.com{center.latitude},${center.longitude}',
+                icon: const Icon(Icons.map_outlined),
+                label: const Text(
+                  'فتح الموقع في خرائط جوجل',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                onPressed: () async {
+                  final lat = center.latitude;
+                  final lng = center.longitude;
+                  final geoUri = Uri.parse('geo:$lat,$lng?q=$lat,$lng');
+                  if (await canLaunchUrl(geoUri)) {
+                    await launchUrl(geoUri);
+                  } else {
+                    final webUri = Uri.parse(
+                      'https://google.com',
                     );
                     await launchUrl(
-                      uri,
+                      webUri,
                       mode: LaunchMode.externalApplication,
                     );
-                  },
-                        ),
-                      ),
+                  }
+                },
+              ),
+            ),
                       const SizedBox(height: 8),
                       SizedBox(
                         width: double.infinity,
