@@ -15,6 +15,7 @@ import '../utils/client_helpers.dart';
 import 'client_auth_screen.dart';
 import 'client_chat_screen.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class HomeOrderScreen extends StatefulWidget {
   final VoidCallback? onOrderSubmitted;
