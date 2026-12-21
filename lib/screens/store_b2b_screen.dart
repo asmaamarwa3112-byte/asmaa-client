@@ -26,13 +26,47 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
   bool _submitting = false;
 
   StreamSubscription<QuerySnapshot>? _incomingSub;
+  StreamSubscription<QuerySnapshot>? _supportMsgSub;
   final Set<String> _seenIncomingIds = {};
+  final Set<String> _seenSupportMsgIds = {};
   bool _initialLoaded = false;
+  bool _supportInitialLoaded = false;
 
   @override
   void initState() {
     super.initState();
     _listenIncomingClientOrders();
+    _listenSupportMessages();
+  }
+
+  void _listenSupportMessages() {
+    _supportMsgSub = FirebaseFirestore.instance
+        .collection('store_support')
+        .doc(widget.storeId)
+        .collection('messages')
+        .snapshots()
+        .listen((snap) {
+      if (!_supportInitialLoaded) {
+        for (final d in snap.docs) {
+          _seenSupportMsgIds.add(d.id);
+        }
+        _supportInitialLoaded = true;
+        return;
+      }
+      for (final d in snap.docs) {
+        if (!_seenSupportMsgIds.contains(d.id)) {
+          _seenSupportMsgIds.add(d.id);
+          final m = d.data();
+          final sender = (m['senderRole'] ?? m['sender'] ?? '').toString();
+          if (sender == 'admin' || sender == 'supervisor') {
+            ClientHelpers.showInstantNotification(
+              'رسالة جديدة من إدارة أسماء المصطفى',
+              (m['text'] ?? 'لديك رسالة جديدة من الدعم الفني').toString(),
+            );
+          }
+        }
+      }
+    });
   }
 
   void _listenIncomingClientOrders() {
@@ -142,6 +176,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
   @override
   void dispose() {
     _incomingSub?.cancel();
+    _supportMsgSub?.cancel();
     _quickNoteCtrl.dispose();
     super.dispose();
   }
@@ -204,11 +239,45 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                 ),
               ],
             ),
-            body: SafeArea(
-              child: ListView(
-                padding: const EdgeInsets.all(14),
-                children: [
-                  // 1. أوردرات واردة من تطبيق العميل بانتظار التجهيز
+       body: AsmaaClientAuthWatermark(
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: kPrimary.withOpacity(0.3)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.card_giftcard, color: kPrimary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'كود دعوة المتجر الموحد',
+                            style: TextStyle(fontSize: 11, color: Colors.black54),
+                          ),
+                          Text(
+                            '${storeData['referralCode'] ?? 'Asmaa_Elmostafa_3112${widget.storeId.length >= 4 ? widget.storeId.substring(widget.storeId.length - 4) : widget.storeId}'}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: kPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
                   StreamBuilder<QuerySnapshot>(
                     stream: FirebaseFirestore.instance
                         .collection('orders')
@@ -614,6 +683,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                   ),
                 ],
               ),
+            ),
             ),
           );
         },
