@@ -2981,12 +2981,12 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               ),
             );
           }),
-        ],
-      );
-     },         
-   ),
-    );
-    }
+    ],
+  );
+},
+),
+);
+}
         
   Widget _statCard(String title, String val, IconData icon, Color color) {
     return Expanded(
