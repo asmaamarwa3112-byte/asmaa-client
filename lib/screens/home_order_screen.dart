@@ -3311,14 +3311,39 @@ class _AsmaaAnimatedWatermarkState extends State<AsmaaAnimatedWatermark>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 4),
-    )..repeat(reverse: true);
-    _scaleAnim = Tween<double>(begin: 0.94, end: 1.06).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
-    );
+      duration: const Duration(milliseconds: 1400),
+    )..repeat();
+
+    _scaleAnim = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 1.16)
+            .chain(CurveTween(curve: Curves.easeOut)),
+        weight: 12,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.16, end: 1.02)
+            .chain(CurveTween(curve: Curves.easeIn)),
+        weight: 10,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.02, end: 1.12)
+            .chain(CurveTween(curve: Curves.easeOut)),
+        weight: 12,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.12, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 16,
+      ),
+      TweenSequenceItem(
+        tween: ConstantTween<double>(1.0),
+        weight: 50,
+      ),
+    ]).animate(_ctrl);
+
     _slideAnim = Tween<Offset>(
-      begin: const Offset(-0.03, -0.02),
-      end: const Offset(0.03, 0.02),
+      begin: const Offset(-0.015, -0.01),
+      end: const Offset(0.015, 0.01),
     ).animate(
       CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
     );
@@ -3360,22 +3385,22 @@ class _AsmaaAnimatedWatermarkState extends State<AsmaaAnimatedWatermark>
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
-                                      'أسماء 💞 مصطفى',
+                                      'أسماء 👑 مصطفى',
                                       style: TextStyle(
                                         fontSize: 22,
                                         fontWeight: FontWeight.w900,
                                         color: const Color(0xFF881337)
-                                            .withOpacity(0.11),
+                                            .withOpacity(0.26),
                                       ),
                                     ),
                                     Text(
-                                      'ASMAA 💞 MOSTAFA',
+                                      'ASMAA 👑 MOSTAFA',
                                       style: TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold,
                                         letterSpacing: 2,
                                         color: const Color(0xFF881337)
-                                            .withOpacity(0.09),
+                                            .withOpacity(0.22),
                                       ),
                                     ),
                                   ],
