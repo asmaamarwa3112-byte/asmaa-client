@@ -1026,7 +1026,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     ),
                     children: [
                       TileLayer(
-                        urlTemplate: 'https://google.com{x}&y={y}&z={z}',
+                        urlTemplate: 'https://cartocdn.com{z}/{x}/{y}@2x.png',
                         userAgentPackageName: 'com.asmaa.client',
                       ),
                         ],
@@ -1042,26 +1042,55 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     ],
                   ),
                 ),
-                    SafeArea(
-                        top: false,
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: SizedBox(
-                            width: double.infinity,
-                            height: 50,
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: kPrimary,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              icon: const Icon(Icons.check_circle),
-                              label: const Text(
-                                'تأكيد هذا الموقع',
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                              ),
+               SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        height: 44,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: kPrimary,
+                            side: const BorderSide(color: kPrimary),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          icon: const Icon(Icons.map_outlined),
+                          label: const Text(
+                            'فتح الموقع في خرائط جوجل',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          onPressed: () {
+                            ClientHelpers.openMapsAt(
+                              center.latitude,
+                              center.longitude,
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: kPrimary,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          icon: const Icon(Icons.check_circle),
+                          label: const Text(
+                            'تأكيد هذا الموقع',
+                            style: TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.bold),
+                          ),
                               onPressed: () async {
                      String finalAddr = resolvedAddress.trim();
                       if (finalAddr.isEmpty || finalAddr.contains('GPS')) {
@@ -1078,8 +1107,10 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                               },
                             ),
                           ),
-                        ),
-                    ),
+                        ],
+                     ),
+                   ),
+                ),
               ],
             ),
           ),
@@ -3118,7 +3149,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               child: Row(
               children: [
               QrImageView(
-                data: 'Asmaa💞Elmostafa-$_referralCode',
+                data: 'Asmaa_Elmostafa_3112',
                 version: QrVersions.auto,
                 size: 75,
               ),
@@ -3128,7 +3159,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
         Text(
-  'كود الدعوة: Asmaa💞Elmostafa-$_referralCode',
+'كود الدعوة: Asmaa_Elmostafa_3112',
   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
 ),      
                         const SizedBox(height: 4),
