@@ -2851,33 +2851,41 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             .snapshots(),
         builder: (context, snap) {
           if (!snap.hasData) {
-            return const Center(child: CircularProgressIndicator(color: kPrimary));
+            return const Center(
+              child: CircularProgressIndicator(color: kPrimary),
+            );
           }
-     final allDocs = snap.data!.docs;
-      double unpaidPenalty = 0.0;
-      for (final d in allDocs) {
-        final m = d.data() as Map<String, dynamic>;
-        final comp = ((m['compensationFee'] ?? 0) as num).toDouble();
-        if (m['status'] == 'cancelled' && comp > 0 && m['feeCollected'] != true) {
-          unpaidPenalty += comp;
-        }
-      
-      final docs = allDocs.where((d) {
-        final m = d.data() as Map<String, dynamic>;
-        final hasPenalty = m['status'] == 'cancelled' && ((m['compensationFee'] ?? 0) as num) > 0;
-        return m['hiddenByClient'] != true || hasPenalty;
-      }).toList();
-      int totalCount = docs.length;
-      int completedCount = 0;
-      double totalSpent = 0;
+          final allDocs = snap.data!.docs;
+          double unpaidPenalty = 0.0;
+          for (final d in allDocs) {
+            final m = d.data() as Map<String, dynamic>;
+            final comp = ((m['compensationFee'] ?? 0) as num).toDouble();
+            if (m['status'] == 'cancelled' &&
+                comp > 0 &&
+                m['feeCollected'] != true) {
+              unpaidPenalty += comp;
+            }
+          }
 
-      for (final d in docs) {
-        final m = d.data() as Map<String, dynamic>;
-        if (m['status'] == 'completed' || m['status'] == 'delivered') {
-          completedCount++;
-          totalSpent += ((m['totalPrice'] ?? m['price'] ?? 0) as num).toDouble();
-        }
-      }
+          final docs = allDocs.where((d) {
+            final m = d.data() as Map<String, dynamic>;
+            final comp = ((m['compensationFee'] ?? 0) as num).toDouble();
+            final hasPenalty = m['status'] == 'cancelled' && comp > 0;
+            return m['hiddenByClient'] != true || hasPenalty;
+          }).toList();
+
+          int totalCount = docs.length;
+          int completedCount = 0;
+          double totalSpent = 0;
+
+          for (final d in docs) {
+            final m = d.data() as Map<String, dynamic>;
+            if (m['status'] == 'completed' || m['status'] == 'delivered') {
+              completedCount++;
+              final val = (m['totalPrice'] ?? m['price'] ?? 0) as num;
+              totalSpent += val.toDouble();
+            }
+          }
 
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -2885,109 +2893,156 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             children: [
               Row(
                 children: [
-                  _statCard('إجمالي الطلبات', '$totalCount', Icons.shopping_bag, kPrimary),
+                  _statCard(
+                    'إجمالي الطلبات',
+                    '$totalCount',
+                    Icons.shopping_bag,
+                    kPrimary,
+                  ),
                   const SizedBox(width: 8),
-                  _statCard('المكتملة', '$completedCount', Icons.check_circle, Colors.green),
+                  _statCard(
+                    'المكتملة',
+                    '$completedCount',
+                    Icons.check_circle,
+                    Colors.green,
+                  ),
                   const SizedBox(width: 8),
-                  _statCard('المدفوعات', '${totalSpent.toInt()} ج', Icons.payments, Colors.blue),
+                  _statCard(
+                    'المدفوعات',
+                    '${totalSpent.toInt()} ج',
+                    Icons.payments,
+                    Colors.blue,
+                  ),
                 ],
               ),
               const SizedBox(height: 14),
               if (unpaidPenalty > 0) ...[
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.red.shade50,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.red.shade300),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.red.shade300),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        color: Colors.red,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'عليك غرامة إلغاء سابقة ($unpaidPenalty ج) سيتم إضافتها تلقائياً على طلبك القادم',
+                          style: const TextStyle(
+                            color: Colors.red,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              const Text(
+                'سجل وتاريخ طلباتك',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.warning_amber_rounded, color: Colors.red),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'عليك غرامة إلغاء سابقة ($unpaidPenalty ج) سيتم إضافتها تلقائياً على طلبك القادم.',
-                      style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 12),
+              const SizedBox(height: 8),
+              if (docs.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(
+                    child: Text('لا توجد طلبات في سجلك حالياً'),
+                  ),
+                ),
+              ...docs.map((d) {
+                final m = d.data() as Map<String, dynamic>;
+                final p = (m['totalPrice'] ?? m['price'] ?? m['deliveryFee'] ?? 0) as num;
+                final ts = m['createdAt'] as Timestamp?;
+                final dtStr = ts == null
+                    ? ''
+                    : '${ts.toDate().year}/${ts.toDate().month}/${ts.toDate().day} - ${ts.toDate().hour}:${ts.toDate().minute.toString().padLeft(2, '0')}';
+                final stLabel = m['status'] == 'cancelled'
+                    ? 'ملغي'
+                    : (m['status'] == 'completed' || m['status'] == 'delivered')
+                        ? 'مكتمل'
+                        : 'جاري';
+
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      backgroundColor: kPrimary,
+                      child: Icon(Icons.receipt, color: Colors.white, size: 18),
+                    ),
+                    title: Text(
+                      '${m['categoryName'] ?? 'طلب'} - ${p.toInt()} ج ($stLabel)',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '${m['dropoffAddress'] ?? ''}\n$dtStr',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    isThreeLine: true,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.refresh, color: kPrimary),
+                          tooltip: 'إعادة الطلب',
+                          onPressed: () {
+                            setState(() {
+                              _selectedType = (m['serviceType'] ?? 'normal').toString();
+                              _selectedCategoryName = (m['categoryName'] ?? 'مطاعم').toString();
+                              _pickupAddrCtrl.text = (m['pickupAddress'] ?? '').toString();
+                              _dropoffAddrCtrl.text = (m['dropoffAddress'] ?? '').toString();
+                              if (m['pickupLat'] != null) {
+                                _pickupLatLng = LatLng(
+                                  (m['pickupLat'] as num).toDouble(),
+                                  (m['pickupLng'] as num).toDouble(),
+                                );
+                              }
+                              if (m['dropoffLat'] != null) {
+                                _dropoffLatLng = LatLng(
+                                  (m['dropoffLat'] as num).toDouble(),
+                                  (m['dropoffLng'] as num).toDouble(),
+                                );
+                              }
+                              _tabIndex = 0;
+                            });
+                            _recalculateTrip();
+                            _snack('تم تجهيز بيانات الطلب السابق، اضغط تأكيد للإرسال');
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            color: Colors.red,
+                          ),
+                          tooltip: 'حذف من سجلي',
+                          onPressed: () async {
+                            await d.reference.update({'hiddenByClient': true});
+                            _snack('تم حذف الطلب من سجلك (يبقى محفوظاً لدى الإدارة)');
+                          },
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-             ),
-            const SizedBox(height: 12),
-          ],
-            const Text('سجل وتاريخ طلباتك', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 8),
-      if (docs.isEmpty)
-        const Padding(
-          padding: EdgeInsets.all(24),
-          child: Center(child: Text('لا توجد طلبات في سجلك حالياً')),
-        ),
-      ...docs.map((d) {
-        final m = d.data() as Map<String, dynamic>;
-        final num p = (m['totalPrice'] ?? m['price'] ?? m['deliveryFee'] ?? 0) as num;
-        final Timestamp? ts = m['createdAt'] as Timestamp?;
-        final dtStr = ts == null
-            ? ''
-            : '${ts.toDate().year}/${ts.toDate().month}/${ts.toDate().day} - ${ts.toDate().hour}:${ts.toDate().minute.toString().padLeft(2, '0')}';
-
-        return Card(
-          margin: const EdgeInsets.only(bottom: 8),
-          child: ListTile(
-            leading: const CircleAvatar(
-              backgroundColor: kPrimary,
-              child: Icon(Icons.receipt, color: Colors.white, size: 18),
-            ),
-            title: Text(
-              '${m['categoryName'] ?? 'طلب'} - ${p.toInt()} ج (${m['status'] == 'cancelled' ? 'ملغي' : m['status'] == 'completed' || m['status'] == 'delivered' ? 'مكتمل' : 'جاري'})',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-            ),
-            subtitle: Text('${m['dropoffAddress'] ?? ''}\n$dtStr', style: const TextStyle(fontSize: 11)),
-            isThreeLine: true,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.refresh, color: kPrimary),
-                  tooltip: 'إعادة الطلب',
-                  onPressed: () {
-                    setState(() {
-                      _selectedType = (m['serviceType'] ?? 'normal').toString();
-                      _selectedCategoryName = (m['categoryName'] ?? 'مطاعم').toString();
-                      _pickupAddrCtrl.text = (m['pickupAddress'] ?? '').toString();
-                      _dropoffAddrCtrl.text = (m['dropoffAddress'] ?? '').toString();
-                      if (m['pickupLat'] != null) {
-                        _pickupLatLng = LatLng((m['pickupLat'] as num).toDouble(), (m['pickupLng'] as num).toDouble());
-                      }
-                      if (m['dropoffLat'] != null) {
-                        _dropoffLatLng = LatLng((m['dropoffLat'] as num).toDouble(), (m['dropoffLng'] as num).toDouble());
-                      }
-                      _tabIndex = 0;
-                    });
-                    _recalculateTrip();
-                    _snack('تم تجهيز بيانات الطلب السابق، اضغط تأكيد للإرسال');
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline, color: Colors.red),
-                  tooltip: 'حذف من سجلي',
-                  onPressed: () async {
-                    await d.reference.update({'hiddenByClient': true});
-                    _snack('تم حذف الطلب من سجلك (يبقى محفوظاً لدى الإدارة)');
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      }),
-    ],
-  );
-},
- ), 
-);
-        }
-        
+                );
+              }),
+            ],
+          );
+        },
+      ),
+    );
+  }
+  
   Widget _statCard(String title, String val, IconData icon, Color color) {
     return Expanded(
       child: Container(
