@@ -2916,77 +2916,77 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
              ),
             const SizedBox(height: 12),
           ],
-              const Text('سجل وتاريخ طلباتك', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: kPrimary)),
-              const SizedBox(height: 8),
-              if (docs.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: Text('لا توجد طلبات في سجلك حالياً')),
-                ),
-              ...docs.map((d) {
-                final m = d.data() as Map<String, dynamic>;
-                final num p = (m['totalPrice'] ?? m['price'] ?? m['deliveryFee'] ?? 0) as num;
-                final Timestamp? ts = m['createdAt'] as Timestamp?;
-                final dtStr = ts == null
-                    ? ''
-                    : '${ts.toDate().year}/${ts.toDate().month}/${ts.toDate().day} - ${ts.toDate().hour}:${ts.toDate().minute.toString().padLeft(2, '0')}';
+            const Text('سجل وتاريخ طلباتك', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 8),
+      if (docs.isEmpty)
+        const Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: Text('لا توجد طلبات في سجلك حالياً')),
+        ),
+      ...docs.map((d) {
+        final m = d.data() as Map<String, dynamic>;
+        final num p = (m['totalPrice'] ?? m['price'] ?? m['deliveryFee'] ?? 0) as num;
+        final Timestamp? ts = m['createdAt'] as Timestamp?;
+        final dtStr = ts == null
+            ? ''
+            : '${ts.toDate().year}/${ts.toDate().month}/${ts.toDate().day} - ${ts.toDate().hour}:${ts.toDate().minute.toString().padLeft(2, '0')}';
 
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: kPrimary,
-                      child: Icon(Icons.receipt, color: Colors.white, size: 18),
-                    ),
-                    title: Text(
-                      '${m['categoryName'] ?? 'طلب'} - $p ج${(m['status'] == 'cancelled' && ((m['compensationFee'] ?? 0) as num) > 0) ? ' (ملغي - غرامة ${m['compensationFee']} ج)' : ''}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                    ),
-                    subtitle: Text('${m['dropoffAddress'] ?? ''}\n$dtStr', style: const TextStyle(fontSize: 11.5)),
-                    isThreeLine: true,
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.refresh, color: kPrimary),
-                          tooltip: 'إعادة الطلب',
-                          onPressed: () {
-                            setState(() {
-                              _selectedType = (m['serviceType'] ?? 'normal').toString();
-                              _selectedCategoryName = (m['categoryName'] ?? 'مطاعم').toString();
-                              _pickupAddrCtrl.text = (m['pickupAddress'] ?? '').toString();
-                              _dropoffAddrCtrl.text = (m['dropoffAddress'] ?? '').toString();
-                              if (m['pickupLat'] != null) {
-                                _pickupLatLng = LatLng((m['pickupLat'] as num).toDouble(), (m['pickupLng'] as num).toDouble());
-                              }
-                              if (m['dropoffLat'] != null) {
-                                _dropoffLatLng = LatLng((m['dropoffLat'] as num).toDouble(), (m['dropoffLng'] as num).toDouble());
-                              }
-                              _tabIndex = 0;
-                            });
-                            _recalculateTrip();
-                            _snack('تم تجهيز بيانات الطلب السابق، اضغط تأكيد للإرسال');
-                          },
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline, color: Colors.red),
-                          tooltip: 'حذف من سجلي',
-                          onPressed: () async {
-                            await d.reference.update({'hiddenByClient': true});
-                         _snack('تم حذف الطلب من سجلك (يبقى محفوظاً لدى الإدارة)');
-                      },
-                    ),
-                  ],
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: kPrimary,
+              child: Icon(Icons.receipt, color: Colors.white, size: 18),
+            ),
+            title: Text(
+              '${m['categoryName'] ?? 'طلب'} - ${p.toInt()} ج (${m['status'] == 'cancelled' ? 'ملغي' : m['status'] == 'completed' || m['status'] == 'delivered' ? 'مكتمل' : 'جاري'})',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            ),
+            subtitle: Text('${m['dropoffAddress'] ?? ''}\n$dtStr', style: const TextStyle(fontSize: 11)),
+            isThreeLine: true,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.refresh, color: kPrimary),
+                  tooltip: 'إعادة الطلب',
+                  onPressed: () {
+                    setState(() {
+                      _selectedType = (m['serviceType'] ?? 'normal').toString();
+                      _selectedCategoryName = (m['categoryName'] ?? 'مطاعم').toString();
+                      _pickupAddrCtrl.text = (m['pickupAddress'] ?? '').toString();
+                      _dropoffAddrCtrl.text = (m['dropoffAddress'] ?? '').toString();
+                      if (m['pickupLat'] != null) {
+                        _pickupLatLng = LatLng((m['pickupLat'] as num).toDouble(), (m['pickupLng'] as num).toDouble());
+                      }
+                      if (m['dropoffLat'] != null) {
+                        _dropoffLatLng = LatLng((m['dropoffLat'] as num).toDouble(), (m['dropoffLng'] as num).toDouble());
+                      }
+                      _tabIndex = 0;
+                    });
+                    _recalculateTrip();
+                    _snack('تم تجهيز بيانات الطلب السابق، اضغط تأكيد للإرسال');
+                  },
                 ),
-              ),
-            );
-          }),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, color: Colors.red),
+                  tooltip: 'حذف من سجلي',
+                  onPressed: () async {
+                    await d.reference.update({'hiddenByClient': true});
+                    _snack('تم حذف الطلب من سجلك (يبقى محفوظاً لدى الإدارة)');
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      }),
     ],
   );
 },
-),
+ ), 
 );
-}
+        }
         
   Widget _statCard(String title, String val, IconData icon, Color color) {
     return Expanded(
