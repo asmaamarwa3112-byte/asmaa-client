@@ -2913,7 +2913,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   ),
                 ],
               ),
-            ),
+             ),
             const SizedBox(height: 12),
           ],
               const Text('سجل وتاريخ طلباتك', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: kPrimary)),
@@ -2983,6 +2983,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
           }),
         ],
       );
+     },         
    ),
     );
     }
