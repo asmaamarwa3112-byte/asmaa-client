@@ -104,7 +104,9 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
           'isActive': true,
           'banotaVerified': false,
           'savedAddresses': [],
-          'createdAt': FieldValue.serverTimestamp(),
+        'referralCode':
+            'Asmaa_Elmostafa_3112${cleanPhone.substring(cleanPhone.length - 4)}',
+        'createdAt': FieldValue.serverTimestamp(),
         };
 
         await newDoc.set(data);
@@ -165,7 +167,8 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: const Color(0xFFFDF8FA),
-        body: SafeArea(
+       body: AsmaaClientAuthWatermark(
+        child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
@@ -334,6 +337,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -394,7 +398,8 @@ class _B2BLoginScreenState extends State<B2BLoginScreen> {
           foregroundColor: Colors.white,
           title: const Text('دخول المتاجر والصيدليات B2B'),
         ),
-        body: Padding(
+        body: AsmaaClientAuthWatermark(
+        child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
             children: [
@@ -434,6 +439,138 @@ class _B2BLoginScreenState extends State<B2BLoginScreen> {
           ),
         ),
       ),
+      ),
+    );
+  }
+}
+class AsmaaClientAuthWatermark extends StatefulWidget {
+  final Widget child;
+  const AsmaaClientAuthWatermark({super.key, required this.child});
+
+  @override
+  State<AsmaaClientAuthWatermark> createState() =>
+      _AsmaaClientAuthWatermarkState();
+}
+
+class _AsmaaClientAuthWatermarkState extends State<AsmaaClientAuthWatermark>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _scaleAnim;
+  late final Animation<Offset> _slideAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat();
+
+    _scaleAnim = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 1.16)
+            .chain(CurveTween(curve: Curves.easeOut)),
+        weight: 12,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.16, end: 1.02)
+            .chain(CurveTween(curve: Curves.easeIn)),
+        weight: 10,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.02, end: 1.12)
+            .chain(CurveTween(curve: Curves.easeOut)),
+        weight: 12,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.12, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 16,
+      ),
+      TweenSequenceItem(
+        tween: ConstantTween<double>(1.0),
+        weight: 50,
+      ),
+    ]).animate(_ctrl);
+
+    _slideAnim = Tween<Offset>(
+      begin: const Offset(-0.015, -0.01),
+      end: const Offset(0.015, 0.01),
+    ).animate(
+      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ClipRect(
+              child: SlideTransition(
+                position: _slideAnim,
+                child: ScaleTransition(
+                  scale: _scaleAnim,
+                  child: OverflowBox(
+                    maxWidth: 900,
+                    maxHeight: 1400,
+                    child: Transform.rotate(
+                      angle: -0.45,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(
+                          7,
+                          (_) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 28),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: List.generate(
+                                3,
+                                (_) => Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'أسماء💞مصطفى',
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w900,
+                                        color: const Color(0xFF881337)
+                                            .withOpacity(0.35),
+                                      ),
+                                    ),
+                                    Text(
+                                      'ASMAA💞MOSTAFA',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 2,
+                                        color: const Color(0xFF881337)
+                                            .withOpacity(0.35),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        widget.child,
+      ],
     );
   }
 }
