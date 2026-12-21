@@ -3385,22 +3385,22 @@ class _AsmaaAnimatedWatermarkState extends State<AsmaaAnimatedWatermark>
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
-                                      'أسماء 👑 مصطفى',
+                                      'أسماء💞مصطفى',
                                       style: TextStyle(
-                                        fontSize: 22,
+                                        fontSize: 20,
                                         fontWeight: FontWeight.w900,
                                         color: const Color(0xFF881337)
-                                            .withOpacity(0.26),
+                                            .withOpacity(0.35),
                                       ),
                                     ),
                                     Text(
-                                      'ASMAA 👑 MOSTAFA',
+                                      'ASMAA💞MOSTAFA',
                                       style: TextStyle(
-                                        fontSize: 10,
+                                        fontSize: 14,
                                         fontWeight: FontWeight.bold,
                                         letterSpacing: 2,
                                         color: const Color(0xFF881337)
-                                            .withOpacity(0.22),
+                                            .withOpacity(0.35),
                                       ),
                                     ),
                                   ],
