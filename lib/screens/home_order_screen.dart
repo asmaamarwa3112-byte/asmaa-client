@@ -1636,7 +1636,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     final String currentAddr = isRideOrBanota ? _pickupAddrCtrl.text : _dropoffAddrCtrl.text;
     final baseCategories = <Map<String, dynamic>>[
       {'type': 'normal', 'name': 'الصدارة', 'sub': 'المتاجر المميزة', 'icon': Icons.workspace_premium, 'color': Colors.amber.shade800},
-      {'type': 'normal', 'name': 'مطاعم', 'sub': 'اطلب طعامك', 'icon': Icons.restaurant, 'color': Colors.orange}  
+      {'type': 'normal', 'name': 'مطاعم', 'sub': 'اطلب طعامك', 'icon': Icons.restaurant, 'color': Colors.orange}, 
       {'type': 'normal', 'name': 'سوبرماركت', 'sub': 'مقاضي البيت', 'icon': Icons.shopping_cart, 'color': Colors.green},
       {'type': 'normal', 'name': 'صيدليات', 'sub': 'أدوية وروشتات', 'icon': Icons.local_pharmacy, 'color': Colors.teal},
       {'type': 'ride', 'name': 'وصلني مشوار', 'sub': 'أسرع مشوار', 'icon': Icons.two_wheeler, 'color': Colors.blue},
