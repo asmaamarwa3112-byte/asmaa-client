@@ -646,167 +646,176 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     );
   }
 
-  Future<void> _openStoreMenuPicker(String storeId, String storeName) async {
+   Future<void> _openStoreMenuPicker(String storeId, String storeName) async {
     final snap = await FirebaseFirestore.instance
         .collection('stores')
         .doc(storeId)
         .collection('menu_items')
         .where('isAvailable', isEqualTo: true)
         .get();
-
-    if (snap.docs.isEmpty || !mounted) return;
+    if (!mounted) return;
+    if (snap.docs.isEmpty) {
+      _snack('لا توجد أصناف مسجلة حالياً لهذا المتجر، اكتب طلبك يدوياً');
+      return;
+    }
 
     final Map<String, int> qtyMap = {};
-    final items = snap.docs;
-
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (mCtx) => StatefulBuilder(
-        builder: (mCtx, setS) {
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) {
           double itemsTotal = 0;
-          for (final d in items) {
-            final data = d.data();
+          for (final d in snap.docs) {
             final q = qtyMap[d.id] ?? 0;
-            final p = ((data['price'] ?? 0) as num).toDouble();
-            itemsTotal += q * p;
+            if (q > 0) {
+              final p = ((d.data()['price'] ?? 0) as num).toDouble();
+              itemsTotal += p * q;
+            }
           }
 
           return Directionality(
             textDirection: TextDirection.rtl,
-            child: SafeArea(
-              child: SizedBox(
-                height: MediaQuery.of(mCtx).size.height * 0.72,
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.restaurant_menu, color: kPrimary),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'أصناف ومنيو: $storeName',
-                              style: const TextStyle(
-                                  fontSize: 16, fontWeight: FontWeight.bold),
-                            ),
+            child: Container(
+              height: MediaQuery.of(ctx).size.height * 0.72,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.storefront, color: kPrimary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'أصناف ومنيو: $storeName',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: kPrimary,
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.close),
-                            onPressed: () => Navigator.pop(mCtx),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    Expanded(
-                      child: ListView.separated(
-                        padding: const EdgeInsets.all(12),
-                        itemCount: items.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (context, idx) {
-                      final d = items[idx];
-                      final data = d.data();
-                      final itemName = (data['name'] ?? '').toString();
-                      final itemPrice = ((data['price'] ?? 0) as num).toDouble();
-                      final q = qtyMap[d.id] ?? 0;
-                      final String imgUrl = (data['imageUrl'] ?? '').toString();
-                      final String ik = (data['iconKey'] ?? 'restaurant').toString();
-
-                      IconData itemIcon = Icons.restaurant;
-                      if (ik == 'drinks') itemIcon = Icons.local_cafe;
-                      else if (ik == 'sweets') itemIcon = Icons.cake;
-                      else if (ik == 'supermarket') itemIcon = Icons.shopping_cart;
-                      else if (ik == 'pharmacy') itemIcon = Icons.local_pharmacy;
-                      else if (ik == 'butcher') itemIcon = Icons.kebab_dining;
-                      else if (ik == 'vegetables') itemIcon = Icons.eco;
-                      else if (ik == 'electronics') itemIcon = Icons.devices;
-                      else if (ik == 'clothes') itemIcon = Icons.checkroom;
-                      else if (ik == 'gifts') itemIcon = Icons.card_giftcard;
-
-                      return ListTile(
-                        leading: imgUrl.isNotEmpty
-                            ? ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: Image.network(imgUrl, width: 44, height: 44, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(itemIcon, color: kPrimary)),
-                              )
-                            : CircleAvatar(
-                                backgroundColor: kPrimary.withOpacity(0.1),
-                                child: Icon(itemIcon, color: kPrimary),
-                              ),
-                        title: Text(itemName, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text('$itemPrice ج.', style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold)),
-                        trailing: Row(
-                        mainAxisSize:MainAxisSize.min,
-                              children: [
-                                if (q > 0) ...[
-                                  IconButton(
-                                    icon: const Icon(Icons.remove_circle_outline,
-                                        color: Colors.red),
-                                    onPressed: () =>
-                                        setS(() => qtyMap[d.id] = q - 1),
-                                  ),
-                                  Text('$q',
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 16)),
-                                ],
-                                IconButton(
-                                  icon: const Icon(Icons.add_circle,
-                                      color: kPrimary),
-                                  onPressed: () =>
-                                      setS(() => qtyMap[d.id] = q + 1),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: kPrimary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                          ),
-                          onPressed: () {
-                            final List<String> lines = [];
-                            for (final d in items) {
-                              final q = qtyMap[d.id] ?? 0;
-                              if (q > 0) {
-                                final data = d.data();
-                                final n = (data['name'] ?? '').toString();
-                                final p = ((data['price'] ?? 0) as num)
-                                    .toDouble();
-                                lines.add('$n × $q (${p * q} ج)');
-                              }
-                            }
-                            if (lines.isNotEmpty) {
-                              final summary =
-                                  'الأصناف المختارة:\n${lines.join('\n')}\nإجمالي الأصناف: $itemsTotal ج.م';
-                              final oldText = _detailsCtrl.text.trim();
-                              _detailsCtrl.text = oldText.isEmpty
-                                  ? summary
-                                  : '$summary\n$oldText';
-                            }
-                            Navigator.pop(mCtx);
-                          },
-                          child: Text(itemsTotal > 0
-                              ? 'تأكيد الأصناف ($itemsTotal ج.م)'
-                              : 'تخطي وكتابة الطلب يدوياً'),
                         ),
                       ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  const Divider(),
+                  Expanded(
+                    child: ListView.separated(
+                      itemCount: snap.docs.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final doc = snap.docs[i];
+                        final item = doc.data();
+                        final String nm = (item['name'] ?? '').toString();
+                        final double pr = ((item['price'] ?? 0) as num).toDouble();
+                        final String imgB64 = (item['imageBase64'] ?? '').toString();
+                        final String imgUrl = (item['imageUrl'] ?? '').toString();
+                        final int q = qtyMap[doc.id] ?? 0;
+
+                        Widget itemLeading;
+                        if (imgB64.isNotEmpty) {
+                          itemLeading = ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.memory(
+                              base64Decode(imgB64),
+                              width: 56,
+                              height: 56,
+                              fit: BoxFit.cover,
+                            ),
+                          );
+                        } else if (imgUrl.isNotEmpty) {
+                          itemLeading = ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.network(
+                              imgUrl,
+                              width: 56,
+                              height: 56,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const CircleAvatar(
+                                backgroundColor: kCardPink,
+                                child: Icon(Icons.shopping_bag, color: kPrimary),
+                              ),
+                            ),
+                          );
+                        } else {
+                          itemLeading = const CircleAvatar(
+                            backgroundColor: kCardPink,
+                            child: Icon(Icons.shopping_bag, color: kPrimary),
+                          );
+                        }
+
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                          leading: itemLeading,
+                          title: Text(nm, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          subtitle: Text(
+                            '$pr ج.م',
+                            style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (q > 0) ...[
+                                IconButton(
+                                  icon: const Icon(Icons.remove_circle_outline, color: Colors.red),
+                                  onPressed: () => setSt(() => qtyMap[doc.id] = q - 1),
+                                ),
+                                Text('$q', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                              ],
+                              IconButton(
+                                icon: const Icon(Icons.add_circle, color: kPrimary),
+                                onPressed: () => setSt(() => qtyMap[doc.id] = q + 1),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kPrimary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: () {
+                        final List<String> lines = [];
+                        for (final d in snap.docs) {
+                          final q = qtyMap[d.id] ?? 0;
+                          if (q > 0) {
+                            final nm = (d.data()['name'] ?? '').toString();
+                            final pr = ((d.data()['price'] ?? 0) as num).toDouble();
+                            lines.add('$q × $nm (${(pr * q).toInt()} ج)');
+                          }
+                        }
+                        if (lines.isNotEmpty) {
+                          final existing = _detailsCtrl.text.trim();
+                          final summary = '${lines.join(' + ')}\nإجمالي الأصناف: ${itemsTotal.toInt()} ج';
+                          setState(() {
+                            _detailsCtrl.text = existing.isEmpty ? summary : '$existing\n$summary';
+                          });
+                        }
+                        Navigator.pop(ctx);
+                      },
+                      child: Text(
+                        itemsTotal > 0
+                            ? 'تأكيد الأصناف (${itemsTotal.toInt()} ج.م)'
+                            : 'تخطي وكتابة الطلب يدوياً',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           );
