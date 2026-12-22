@@ -172,7 +172,138 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
       if (mounted) setState(() => _submitting = false);
     }
   }
+  Future<void> _openAddProductDialog() async {
+    final nameCtrl = TextEditingController();
+    final priceCtrl = TextEditingController();
+    String? itemPhotoBase64;
+    bool saving = false;
 
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text(
+              'إضافة صنف / منتج جديد',
+              style: TextStyle(color: kPrimary, fontWeight: FontWeight.bold),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'اسم الصنف أو المنتج',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: priceCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'السعر (جنيه مصري)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.camera_alt, size: 18),
+                          label: const Text('كاميرا', style: TextStyle(fontSize: 12)),
+                          onPressed: () async {
+                            final img = await ImagePicker().pickImage(
+                              source: ImageSource.camera,
+                              imageQuality: 45,
+                              maxWidth: 600,
+                            );
+                            if (img != null) {
+                              final bytes = await File(img.path).readAsBytes();
+                              setSt(() => itemPhotoBase64 = base64Encode(bytes));
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.photo_library, size: 18),
+                          label: const Text('استوديو', style: TextStyle(fontSize: 12)),
+                          onPressed: () async {
+                            final img = await ImagePicker().pickImage(
+                              source: ImageSource.gallery,
+                              imageQuality: 45,
+                              maxWidth: 600,
+                            );
+                            if (img != null) {
+                              final bytes = await File(img.path).readAsBytes();
+                              setSt(() => itemPhotoBase64 = base64Encode(bytes));
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                   if (itemPhotoBase64 != null) ...[
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.memory(
+                        base64Decode(itemPhotoBase64!),
+                        height: 110,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: kPrimary,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final nm = nameCtrl.text.trim();
+                        final pr = double.tryParse(priceCtrl.text.trim()) ?? 0;
+                        if (nm.isEmpty || pr <= 0) return;
+                        setSt(() => saving = true);
+                        await FirebaseFirestore.instance
+                            .collection('stores')
+                            .doc(widget.storeId)
+                            .collection('menu_items')
+                            .add({
+                          'name': nm,
+                          'price': pr,
+                          'imageBase64': itemPhotoBase64 ?? '',
+                          'imageUrl': '',
+                          'isAvailable': true,
+                          'createdAt': FieldValue.serverTimestamp(),
+                        });
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _snack('تم إضافة الصنف بنجاح وظهر للعملاء!');
+                      },
+                child: Text(saving ? 'جاري الحفظ...' : 'حفظ الصنف'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+  
   @override
   void dispose() {
     _incomingSub?.cancel();
@@ -278,6 +409,179 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                   ],
                 ),
               ),
+            // لوحة الحسابات المالية والمديونية ونوع المناديب ونطاق المتجر
+              Builder(builder: (_) {
+                final bool isOpenRepublic = storeData['isOpenRepublic'] != false;
+                final double debtAmount = ((storeData['debtAmount'] ?? 0) as num).toDouble();
+                final List<dynamic> assignedDrivers = (storeData['assignedDrivers'] as List?) ?? [];
+
+                return StreamBuilder<QuerySnapshot>(
+                  stream: FirebaseFirestore.instance
+                      .collection('orders')
+                      .where('storeId', isEqualTo: widget.storeId)
+                      .snapshots(),
+                  builder: (context, ordSnap) {
+                    final allOrders = ordSnap.data?.docs ?? [];
+                    double totalOrdersSum = 0;
+                    double totalAdminComm = 0;
+                    int completedCount = 0;
+
+                    for (final doc in allOrders) {
+                      final o = doc.data() as Map<String, dynamic>;
+                      if (o['status'] == 'completed' || o['status'] == 'delivered') {
+                        completedCount++;
+                        final p = ((o['totalPrice'] ?? o['deliveryFee'] ?? 0) as num).toDouble();
+                        final c = ((o['storeCommissionAmount'] ?? 0) as num).toDouble();
+                        totalOrdersSum += p;
+                        totalAdminComm += c;
+                      }
+                    }
+                    final double storeNet = (totalOrdersSum - totalAdminComm).clamp(0, 999999);
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: kPrimary.withOpacity(0.3)),
+                        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4)],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'الحسابات المالية والمديونية',
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: kPrimary),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: assignedDrivers.isNotEmpty ? Colors.blue.shade100 : Colors.purple.shade100,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  assignedDrivers.isNotEmpty ? 'مناديب خاصة بالمتجر' : 'مناديب تطبيق أسماء',
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Divider(),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            children: [
+                              Column(children: [
+                                Text('$completedCount', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                const Text('أوردرات مكتملة', style: TextStyle(fontSize: 10, color: Colors.black54)),
+                              ]),
+                              Column(children: [
+                                Text('${storeNet.toInt()} ج', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.green)),
+                                const Text('صافي المتجر', style: TextStyle(fontSize: 10, color: Colors.black54)),
+                              ]),
+                              Column(children: [
+                                Text('${totalAdminComm.toInt()} ج', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.orange)),
+                                const Text('عمولة الإدارة', style: TextStyle(fontSize: 10, color: Colors.black54)),
+                              ]),
+                              Column(children: [
+                                Text('${debtAmount.toInt()} ج', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.red)),
+                                const Text('المديونية عليك', style: TextStyle(fontSize: 10, color: Colors.black54)),
+                              ]),
+                            ],
+                          ),
+                          const Divider(),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            activeColor: kPrimary,
+                            title: const Text('نطاق البيع: مفتوح لكل الجمهورية', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                            subtitle: Text(
+                              isOpenRepublic ? 'متجرك متاح للطلب من جميع محافظات مصر' : 'متجرك متاح داخل محافظتك فقط',
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            value: isOpenRepublic,
+                            onChanged: (val) async {
+                              await FirebaseFirestore.instance.collection('stores').doc(widget.storeId).update({'isOpenRepublic': val});
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              }),
+
+              // إدارة أصناف ومنتجات المتجر (تظهر للعملاء مباشرة)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4)],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'أصنافي ومنتجاتي (منيو المتجر)',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: kPrimary),
+                        ),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('إضافة صنف'),
+                          onPressed: _openAddProductDialog,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    StreamBuilder<QuerySnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('stores')
+                          .doc(widget.storeId)
+                          .collection('menu_items')
+                          .snapshots(),
+                      builder: (context, menuSnap) {
+                        final menuDocs = menuSnap.data?.docs ?? [];
+                        if (menuDocs.isEmpty) {
+                          return const Padding(
+                            padding: EdgeInsets.all(10),
+                            child: Text(
+                              'لم تضف أي أصناف بعد. اضغط "إضافة صنف" لرفع منتجاتك بالصور والأسعار.',
+                              style: TextStyle(fontSize: 12, color: Colors.black54),
+                            ),
+                          );
+                        }
+                        return Column(
+                          children: menuDocs.map((mDoc) {
+                            final m = mDoc.data() as Map<String, dynamic>;
+                            final String imgB64 = (m['imageBase64'] ?? '').toString();
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: imgB64.isNotEmpty
+                                  ? ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Image.memory(base64Decode(imgB64), width: 44, height: 44, fit: BoxFit.cover),
+                                    )
+                                  : const CircleAvatar(
+                                      backgroundColor: kPrimary,
+                                      child: Icon(Icons.fastfood, color: Colors.white, size: 18),
+                                    ),
+                              title: Text((m['name'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                              subtitle: Text('${m['price'] ?? 0} ج.م', style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold)),
+                              trailing: IconButton(
+                                icon: const Icon(Icons.delete, color: Colors.red, size: 20),
+                                onPressed: () => mDoc.reference.delete(),
+                              ),
+                            );
+                          }).toList(),
+                        );
                   StreamBuilder<QuerySnapshot>(
                     stream: FirebaseFirestore.instance
                         .collection('orders')
@@ -606,8 +910,8 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                                     ],
                                   ),
                                   const SizedBox(height: 4),
-                                  Text(
-                                    'المندوب: ${o['driverName'] ?? 'في انتظار قبول مندوب المتجر...'}',
+                                    Text(
+                                    'المندوب: ${o['driverName'] ?? 'في انتظار قبول المندوب...'}',
                                     style: TextStyle(
                                       color: hasDriver
                                           ? Colors.green.shade800
@@ -616,6 +920,16 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                                       fontSize: 12.5,
                                     ),
                                   ),
+                                  const SizedBox(height: 4),
+                                  Builder(builder: (_) {
+                                    final double tot = ((o['totalPrice'] ?? o['deliveryFee'] ?? 0) as num).toDouble();
+                                    final double adm = ((o['storeCommissionAmount'] ?? 0) as num).toDouble();
+                                    final double net = (tot - adm).clamp(0, 999999);
+                                    return Text(
+                                      'الحساب: الإجمالي ${tot.toInt()} ج | عمولة الإدارة ${adm.toInt()} ج | صافي المتجر ${net.toInt()} ج',
+                                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Colors.black87),
+                                    );
+                                  }),
                                   const SizedBox(height: 8),
                                   Wrap(
                                     spacing: 6,
@@ -662,7 +976,16 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                                             );
                                           },
                                         ),
-                                      if (hasClientPhone)
+                                      if (hasDriver && (o['driverPhone'] ?? '').toString().isNotEmpty)
+                                        OutlinedButton.icon(
+                                          icon: const Icon(Icons.call,
+                                              color: Colors.green, size: 16),
+                                          label: const Text('اتصال بالمندوب'),
+                                          onPressed: () =>
+                                              ClientHelpers.callPhone(
+                                                  o['driverPhone']),
+                                        ),
+                                      if (hasClientPhone && !(o['clientId'] ?? '').toString().startsWith('B2B_'))
                                         OutlinedButton.icon(
                                           icon: const Icon(Icons.call,
                                               color: Colors.green, size: 16),
@@ -671,6 +994,21 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                                               ClientHelpers.callPhone(
                                                   o['clientPhone']),
                                         ),
+                                      OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: Colors.red,
+                                          side: const BorderSide(color: Colors.red),
+                                        ),
+                                        icon: const Icon(Icons.cancel, size: 16),
+                                        label: const Text('إلغاء الأوردر'),
+                                        onPressed: () async {
+                                          await d.reference.update({
+                                            'status': 'cancelled',
+                                            'cancelledBy': 'store',
+                                          });
+                                          _snack('تم إلغاء الأوردر بنجاح');
+                                        },
+                                      ),
                                     ],
                                   ),
                                 ],
