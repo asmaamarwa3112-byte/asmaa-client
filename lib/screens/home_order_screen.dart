@@ -1634,13 +1634,13 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     final bool isShipping = _selectedType == 'shipping';
     final bool isOpenZone = isRideOrBanota || isShipping;
     final String currentAddr = isRideOrBanota ? _pickupAddrCtrl.text : _dropoffAddrCtrl.text;
-    final baseCategories = <Map<String, dynamic>>[
+        final baseCategories = <Map<String, dynamic>>[
       {'type': 'ride', 'name': 'وصلني مشوار', 'sub': 'أسرع مشوار', 'icon': Icons.two_wheeler, 'color': Colors.blue},
       {'type': 'banota', 'name': 'مشوار بنوتة', 'sub': 'كابتن بنوتة فقط', 'icon': Icons.woman_2, 'color': kAccent},
       {'type': 'shipping', 'name': 'اشحن أي حاجة', 'sub': 'تروسيكل / نقل', 'icon': Icons.local_shipping, 'color': Colors.indigo},
-      {'type': 'normal', 'name': 'سوبرماركت', 'sub': 'مقاضي البيت', 'icon': Icons.shopping_cart, 'color': Colors.green},
-      {'type': 'normal', 'name': 'صيدليات', 'sub': 'أدوية وروشتات', 'icon': Icons.local_pharmacy, 'color': Colors.teal},
       {'type': 'normal', 'name': 'مطاعم', 'sub': 'اطلب طعامك', 'icon': Icons.restaurant, 'color': Colors.orange},
+      {'type': 'normal', 'name': 'صيدليات', 'sub': 'أدوية وروشتات', 'icon': Icons.local_pharmacy, 'color': Colors.teal},
+      {'type': 'normal', 'name': 'سوبرماركت', 'sub': 'مقاضي البيت', 'icon': Icons.shopping_cart, 'color': Colors.green},
     ];
     
     return RefreshIndicator(
@@ -1903,81 +1903,103 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                 .toList();
 
             final allCats = [...activeBase, ...extraCats, ...b2bStoreCats];
-            final bool isSadaraSelected = _selectedCategoryName == 'الصدارة';
+            final bool isSadaraSelected = _selectedCategoryName == 'الصدارة للأدوات المنزلية';
 
+            Future<void> openSadaraStore() async {
+              ClientHelpers.playClick();
+              final sadaraList = (storesSnap.data?.docs ?? []).where((sd) {
+                final nm = ((sd.data() as Map<String, dynamic>)['name'] ?? '').toString();
+                return nm.contains('الصدارة');
+              }).toList();
+
+              setState(() {
+                _selectedType = 'normal';
+                _selectedCategoryName = 'الصدارة للأدوات المنزلية';
+                _vehicleType = 'bike';
+              });
+
+              if (sadaraList.isNotEmpty) {
+                final sd = sadaraList.first;
+                final s = sd.data() as Map<String, dynamic>;
+                final sName = (s['name'] ?? 'الصدارة للأدوات المنزلية').toString();
+                setState(() {
+                  _selectedStoreId = sd.id;
+                  _selectedStoreName = sName;
+                  if ((s['address'] ?? '').toString().isNotEmpty) _pickupAddrCtrl.text = s['address'];
+                  if (s['lat'] != null && s['lng'] != null) {
+                    _pickupLatLng = LatLng((s['lat'] as num).toDouble(), (s['lng'] as num).toDouble());
+                  }
+                });
+                _recalculateTrip();
+                await _openStoreMenuPicker(sd.id, sName);
+                _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+                _snack('تم اختيار ($sName) كنقطة استلام');
+              } else {
+                _recalculateTrip();
+                _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+              }
+            }
             return Column(
               children: [
-                if (!_disabledCategories.contains('الصدارة'))
-                  InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                                        onTap: () async {
-                      ClientHelpers.playClick();
-                      final sadaraList = (storesSnap.data?.docs ?? []).where((sd) {
-                        final nm = ((sd.data() as Map<String, dynamic>)['name'] ?? '').toString();
-                        return nm.contains('الصدارة');
-                      }).toList();
-
-                      setState(() {
-                        _selectedType = 'normal';
-                        _selectedCategoryName = 'الصدارة';
-                        _vehicleType = 'bike';
-                      });
-
-                      if (sadaraList.isNotEmpty) {
-                        final sd = sadaraList.first;
-                        final s = sd.data() as Map<String, dynamic>;
-                        final sName = (s['name'] ?? 'الصدارة للأدوات المنزلية').toString();
-                        setState(() {
-                          _selectedStoreId = sd.id;
-                          _selectedStoreName = sName;
-                          if ((s['address'] ?? '').toString().isNotEmpty) _pickupAddrCtrl.text = s['address'];
-                          if (s['lat'] != null && s['lng'] != null) {
-                            _pickupLatLng = LatLng((s['lat'] as num).toDouble(), (s['lng'] as num).toDouble());
-                          }
-                        });
-                        _recalculateTrip();
-                        await _openStoreMenuPicker(sd.id, sName);
-                        _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-                        _snack('تم اختيار ($sName) كنقطة استلام');
-                      } else {
-                        _recalculateTrip();
-                        _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-                      }
-                    },
-
-                    child: Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      decoration: BoxDecoration(
-                        gradient: isSadaraSelected
-                            ? const LinearGradient(colors: [kPrimary, kAccent])
-                            : LinearGradient(colors: [Colors.amber.shade700, Colors.orange.shade600]),
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4)],
-                      ),
-                      child: const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.workspace_premium, color: Colors.white, size: 28),
-                          SizedBox(width: 10),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                if (!_disabledCategories.contains('الصدارة')) ...[
+                  // 1. الشريط الترويجي المتحرك فوق
+                  _SadaraMovingBanner(onTap: openSadaraStore),
+                  // 2. أيقونة الصدارة للأدوات المنزلية في صف لوحدها
+                  Center(
+                    child: SizedBox(
+                      width: 155,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: openSadaraStore,
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: isSadaraSelected ? kPrimary : Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: isSadaraSelected ? kPrimary : Colors.amber.shade700, width: 1.8),
+                            boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 3)],
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
+                              CircleAvatar(
+                                radius: 20,
+                                backgroundColor: isSadaraSelected ? Colors.white24 : Colors.amber.withOpacity(0.15),
+                                child: Icon(
+                                  Icons.workspace_premium,
+                                  color: isSadaraSelected ? Colors.white : Colors.amber.shade800,
+                                  size: 22,
+                                ),
+                              ),
+                              const SizedBox(height: 5),
                               Text(
                                 'الصدارة للأدوات المنزلية',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: isSadaraSelected ? Colors.white : Colors.black87,
+                                ),
                               ),
                               Text(
-                                'المتاجر والخدمات المميزة - اطلب مباشرة',
-                                style: TextStyle(fontSize: 11, color: Colors.white70),
+                                'اطلب الآن',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  color: isSadaraSelected ? Colors.white70 : Colors.black54,
+                                ),
                               ),
                             ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
+                ],
+
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -3549,7 +3571,87 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   );
   }
   }
-        
+   class _SadaraMovingBanner extends StatefulWidget {
+  final VoidCallback onTap;
+  const _SadaraMovingBanner({required this.onTap});
+
+  @override
+  State<_SadaraMovingBanner> createState() => _SadaraMovingBannerState();
+}
+
+class _SadaraMovingBannerState extends State<_SadaraMovingBanner>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<Offset> _slideAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 7),
+    )..repeat();
+
+    _slideAnim = Tween<Offset>(
+      begin: const Offset(-1.0, 0.0),
+      end: const Offset(1.0, 0.0),
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.linear));
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: widget.onTap,
+      child: Container(
+        width: double.infinity,
+        height: 42,
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Colors.amber.shade700, Colors.deepOrange.shade500],
+          ),
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4)],
+        ),
+        child: ClipRect(
+          child: Row(
+            children: [
+              const Icon(Icons.card_giftcard, color: Colors.white, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: SlideTransition(
+                  position: _slideAnim,
+                  child: const Text(
+                    'جهّز عروستك / جهّز بنتك ✨ جهاز العروسة من الصدارة للأدوات المنزلية',
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(Icons.arrow_forward_ios, color: Colors.white, size: 14),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+     
 class AsmaaAnimatedWatermark extends StatefulWidget {
   final Widget child;
   const AsmaaAnimatedWatermark({super.key, required this.child});
