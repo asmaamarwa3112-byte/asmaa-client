@@ -831,7 +831,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
 
                   const SizedBox(height: 16),
 
-                  // 3. متابعة الأوردرات الجارية + الخريطة + الشات الداخلي مع المندوب والعميل
+                                    // 3. متابعة الأوردرات الجارية + الخريطة + الشات الداخلي مع المندوب والعميل
                   const Text(
                     'الأوردرات الجارية (تتبع وشات مباشر):',
                     style: TextStyle(
@@ -868,6 +868,13 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                           final bool hasDriver = o['driverId'] != null;
                           final bool hasClientPhone =
                               (o['clientPhone'] ?? '').toString().isNotEmpty;
+                          final double tot =
+                              ((o['totalPrice'] ?? o['deliveryFee'] ?? 0) as num)
+                                  .toDouble();
+                          final double adm =
+                              ((o['storeCommissionAmount'] ?? 0) as num)
+                                  .toDouble();
+                          final double net = (tot - adm).clamp(0, 999999);
 
                           return Card(
                             margin: const EdgeInsets.only(bottom: 10),
@@ -910,7 +917,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                                     ],
                                   ),
                                   const SizedBox(height: 4),
-                                    Text(
+                                  Text(
                                     'المندوب: ${o['driverName'] ?? 'في انتظار قبول المندوب...'}',
                                     style: TextStyle(
                                       color: hasDriver
@@ -921,15 +928,14 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 4),
-                                  Builder(builder: (_) {
-                                    final double tot = ((o['totalPrice'] ?? o['deliveryFee'] ?? 0) as num).toDouble();
-                                    final double adm = ((o['storeCommissionAmount'] ?? 0) as num).toDouble();
-                                    final double net = (tot - adm).clamp(0, 999999);
-                                    return Text(
-                                      'الحساب: الإجمالي ${tot.toInt()} ج | عمولة الإدارة ${adm.toInt()} ج | صافي المتجر ${net.toInt()} ج',
-                                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Colors.black87),
-                                    );
-                                  }),
+                                  Text(
+                                    'الحساب: الإجمالي ${tot.toInt()} ج | عمولة الإدارة ${adm.toInt()} ج | صافي المتجر ${net.toInt()} ج',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.black87,
+                                    ),
+                                  ),
                                   const SizedBox(height: 8),
                                   Wrap(
                                     spacing: 6,
@@ -976,7 +982,10 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                                             );
                                           },
                                         ),
-                                      if (hasDriver && (o['driverPhone'] ?? '').toString().isNotEmpty)
+                                      if (hasDriver &&
+                                          (o['driverPhone'] ?? '')
+                                              .toString()
+                                              .isNotEmpty)
                                         OutlinedButton.icon(
                                           icon: const Icon(Icons.call,
                                               color: Colors.green, size: 16),
@@ -985,7 +994,10 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                                               ClientHelpers.callPhone(
                                                   o['driverPhone']),
                                         ),
-                                      if (hasClientPhone && !(o['clientId'] ?? '').toString().startsWith('B2B_'))
+                                      if (hasClientPhone &&
+                                          !(o['clientId'] ?? '')
+                                              .toString()
+                                              .startsWith('B2B_'))
                                         OutlinedButton.icon(
                                           icon: const Icon(Icons.call,
                                               color: Colors.green, size: 16),
@@ -997,7 +1009,8 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                                       OutlinedButton.icon(
                                         style: OutlinedButton.styleFrom(
                                           foregroundColor: Colors.red,
-                                          side: const BorderSide(color: Colors.red),
+                                          side: const BorderSide(
+                                              color: Colors.red),
                                         ),
                                         icon: const Icon(Icons.cancel, size: 16),
                                         label: const Text('إلغاء الأوردر'),
@@ -1022,10 +1035,11 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                 ],
               ),
             ),
-            ),
-          );
-        },
-      ),
-    );
+          ),
+        );
+      },
+    ),
+  );
   }
-}
+                    }
+                    
