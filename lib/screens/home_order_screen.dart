@@ -738,14 +738,14 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                               height: 56,
                               fit: BoxFit.cover,
                               errorBuilder: (_, __, ___) => const CircleAvatar(
-                                backgroundColor: kCardPink,
+                                backgroundColor: Color(0xFFFCE4EC),
                                 child: Icon(Icons.shopping_bag, color: kPrimary),
                               ),
                             ),
                           );
                         } else {
                           itemLeading = const CircleAvatar(
-                            backgroundColor: kCardPink,
+                            backgroundColor: Color(0xFFFCE4EC),
                             child: Icon(Icons.shopping_bag, color: kPrimary),
                           );
                         }
