@@ -730,6 +730,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                         ],
                       );
                     },
+                      ],
                   ),
 
                   // 2. استدعاء مندوب بضغطة زر واحدة (لأوردرات التليفون بدون كتابة)
@@ -831,7 +832,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
 
                   const SizedBox(height: 16),
 
-                                    // 3. متابعة الأوردرات الجارية + الخريطة + الشات الداخلي مع المندوب والعميل
+                  // 3. متابعة الأوردرات الجارية + الخريطة + الشات الداخلي مع المندوب والعميل
                   const Text(
                     'الأوردرات الجارية (تتبع وشات مباشر):',
                     style: TextStyle(
@@ -875,8 +876,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                               ((o['storeCommissionAmount'] ?? 0) as num)
                                   .toDouble();
                           final double net = (tot - adm).clamp(0, 999999);
-
-                          return Card(
+                                                   return Card(
                             margin: const EdgeInsets.only(bottom: 10),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
@@ -1041,5 +1041,5 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
     ),
   );
   }
-                    }
-                    
+}
+ 
