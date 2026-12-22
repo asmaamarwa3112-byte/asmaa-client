@@ -1641,7 +1641,9 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       {'type': 'normal', 'name': 'مطاعم', 'sub': 'اطلب طعامك', 'icon': Icons.restaurant, 'color': Colors.orange},
       {'type': 'normal', 'name': 'صيدليات', 'sub': 'أدوية وروشتات', 'icon': Icons.local_pharmacy, 'color': Colors.teal},
       {'type': 'normal', 'name': 'سوبرماركت', 'sub': 'مقاضي البيت', 'icon': Icons.shopping_cart, 'color': Colors.green},
-    ];
+      {'type': 'normal', 'name': 'حلويات', 'sub': 'شرقي وغربي', 'icon': Icons.cake, 'color': Colors.pink},
+          
+  ];
     
     return RefreshIndicator(
       color: kPrimary,
@@ -1882,9 +1884,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   final s = sd.data() as Map<String, dynamic>;
                   final sName = (s['name'] ?? s['storeName'] ?? '').toString();
                   final sCat = (s['category'] ?? '').toString();
-                  const standardCats = ['مطاعم', 'صيدليات', 'سوبرماركت', 'اشحن أي حاجة'];
+                 const standardCats = ['مطاعم', 'صيدليات', 'سوبرماركت', 'حلويات', 'اشحن أي حاجة'];
                   return sName.isNotEmpty &&
-                      !sName.contains('الصدارة') &&
                       !standardCats.contains(sCat) &&
                       !existingCatNames.contains(sName);
                 })
