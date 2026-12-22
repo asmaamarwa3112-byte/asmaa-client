@@ -350,35 +350,143 @@ class B2BLoginScreen extends StatefulWidget {
 }
 
 class _B2BLoginScreenState extends State<B2BLoginScreen> {
+  final _storeNameCtrl = TextEditingController();
+  final _addressCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
-  bool _busy = false;
 
-  Future<void> _loginStore() async {
-    final ph = _phoneCtrl.text.trim();
-    final pw = _passCtrl.text.trim();
-    if (ph.isEmpty || pw.isEmpty) return;
-    setState(() => _busy = true);
+  String _selectedCategory = 'مطاعم';
+  double? _lat;
+  double? _lng;
+  bool _isRegister = false;
+  bool _busy = false;
+  bool _locating = false;
+
+  static const Color kPrimary = Color(0xFF880E4F);
+
+  Future<void> _detectStoreLocation() async {
+    setState(() => _locating = true);
     try {
-      final q = await FirebaseFirestore.instance
-          .collection('stores')
-          .where('phone', isEqualTo: ph)
-          .where('password', isEqualTo: pw)
-          .limit(1)
-          .get();
-      if (q.docs.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('بيانات المتجر غير صحيحة')),
-          );
+      final pos = await ClientHelpers.getCurrentPositionSafe();
+      if (pos != null && mounted) {
+        final addr = await ClientHelpers.getAddressFromLatLng(pos.latitude, pos.longitude);
+        setState(() {
+          _lat = pos.latitude;
+          _lng = pos.longitude;
+          if (_addressCtrl.text.trim().isEmpty) {
+            _addressCtrl.text = addr;
+          }
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تم تحديد موقع المتجر على الخريطة بنجاح ✓'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  Future<void> _submitStore() async {
+    final ph = _phoneCtrl.text.trim().replaceAll(RegExp(r'[^0-9]'), '');
+    final pw = _passCtrl.text.trim();
+    if (ph.length < 11 || pw.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('يرجى إدخال رقم موبايل صحيح (11 رقم) وكلمة المرور')),
+      );
+      return;
+    }
+
+    setState(() => _busy = true);
+    final db = FirebaseFirestore.instance;
+
+    try {
+      if (!_isRegister) {
+        final q = await db
+            .collection('stores')
+            .where('phone', isEqualTo: ph)
+            .where('password', isEqualTo: pw)
+            .limit(1)
+            .get();
+        if (q.docs.isEmpty) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('بيانات المتجر غير صحيحة')),
+            );
+          }
+        } else {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('b2b_store_id', q.docs.first.id);
+          if (mounted) {
+            Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(builder: (_) => StoreB2BScreen(storeId: q.docs.first.id)),
+              (_) => false,
+            );
+          }
         }
       } else {
+        final storeName = _storeNameCtrl.text.trim();
+        final addr = _addressCtrl.text.trim();
+        if (storeName.length < 2 || addr.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('يرجى إدخال اسم المتجر والعنوان بالكامل')),
+          );
+          setState(() => _busy = false);
+          return;
+        }
+
+        final existing = await db.collection('stores').where('phone', isEqualTo: ph).limit(1).get();
+        if (existing.docs.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('هذا الرقم مسجل كمتجر بالفعل، اختر تسجيل الدخول')),
+          );
+          setState(() => _busy = false);
+          return;
+        }
+
+        final storeRef = db.collection('stores').doc(ph);
+        final refCode = 'Asmaa_Elmostafa_3112${ph.substring(ph.length - 4)}';
+        await storeRef.set({
+          'storeId': ph,
+          'name': storeName,
+          'storeName': storeName,
+          'category': _selectedCategory,
+          'categoryName': _selectedCategory,
+          'phone': ph,
+          'password': pw,
+          'address': addr,
+          'lat': _lat ?? 30.0444,
+          'lng': _lng ?? 31.2357,
+          'isB2B': true,
+          'isActive': true,
+          'isOpen': true,
+          'isOpenRepublic': true,
+          'commissionType': 'percent',
+          'commissionValue': 10,
+          'debtAmount': 0.0,
+          'assignedDrivers': [],
+          'referralCode': refCode,
+          'rating': 5.0,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+
+        await db.collection('admin_live_alerts').add({
+          'type': 'new_b2b_store',
+          'title': 'تسجيل متجر B2B جديد: $storeName',
+          'body': 'القسم: $_selectedCategory | الهاتف: $ph | العنوان: $addr',
+          'userId': ph,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('b2b_store_id', q.docs.first.id);
+        await prefs.setString('b2b_store_id', ph);
         if (mounted) {
           Navigator.pushAndRemoveUntil(
             context,
-            MaterialPageRoute(builder: (_) => StoreB2BScreen(storeId: q.docs.first.id)),
+            MaterialPageRoute(builder: (_) => StoreB2BScreen(storeId: ph)),
             (_) => false,
           );
         }
@@ -387,6 +495,14 @@ class _B2BLoginScreenState extends State<B2BLoginScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
+  @override
+  void dispose() {
+    _storeNameCtrl.dispose();
+    _addressCtrl.dispose();
+    _phoneCtrl.dispose();
+    _passCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -394,55 +510,138 @@ class _B2BLoginScreenState extends State<B2BLoginScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          backgroundColor: const Color(0xFF880E4F),
+          backgroundColor: kPrimary,
           foregroundColor: Colors.white,
-          title: const Text('دخول المتاجر والصيدليات B2B'),
+          title: Text(_isRegister ? 'تسجيل متجر أو مطعم جديد (B2B)' : 'دخول المتاجر والصيدليات B2B'),
         ),
         body: AsmaaClientAuthWatermark(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            children: [
-              TextField(
-                controller: _phoneCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'رقم هاتف المتجر',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _passCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'كلمة المرور',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF880E4F),
-                    foregroundColor: Colors.white,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_isRegister) ...[
+                  TextField(
+                    controller: _storeNameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'اسم المطعم / المتجر / الصيدلية',
+                      prefixIcon: Icon(Icons.store, color: kPrimary),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(),
+                    ),
                   ),
-                  onPressed: _busy ? null : _loginStore,
-                  child: _busy
-                      ? const CircularProgressIndicator(color: Colors.white)
-                      : const Text('دخول بوابة المتجر'),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: _selectedCategory,
+                    decoration: const InputDecoration(
+                      labelText: 'تصنيف المتجر',
+                      prefixIcon: Icon(Icons.category, color: kPrimary),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'مطاعم', child: Text('مطاعم')),
+                      DropdownMenuItem(value: 'سوبرماركت', child: Text('سوبرماركت')),
+                      DropdownMenuItem(value: 'صيدليات', child: Text('صيدليات')),
+                      DropdownMenuItem(value: 'حلويات', child: Text('حلويات وكافيهات')),
+                      DropdownMenuItem(value: 'أدوات منزلية', child: Text('أدوات منزلية ومتاجر')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => _selectedCategory = v);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _addressCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'عنوان المتجر بالتفصيل',
+                      prefixIcon: Icon(Icons.location_on, color: kPrimary),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: kPrimary,
+                      side: const BorderSide(color: kPrimary),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                    ),
+                    icon: _locating
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(_lat != null ? Icons.check_circle : Icons.my_location, color: _lat != null ? Colors.green : kPrimary),
+                    label: Text(
+                      _lat != null ? 'تم التقاط موقع المتجر (GPS) ✓' : 'تحديد موقع المتجر الحالي على الخريطة',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: _locating ? null : _detectStoreLocation,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                TextField(
+                  controller: _phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'رقم هاتف المتجر (11 رقم)',
+                    prefixIcon: Icon(Icons.phone, color: kPrimary),
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _passCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'كلمة المرور',
+                    prefixIcon: Icon(Icons.lock, color: kPrimary),
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 50,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: kPrimary,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: _busy ? null : _submitStore,
+                    child: _busy
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : Text(
+                            _isRegister ? 'تسجيل المتجر والدخول فوراً' : 'دخول بوابة المتجر',
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextButton(
+                  onPressed: () => setState(() => _isRegister = !_isRegister),
+                  child: Text(
+                    _isRegister ? 'لديك حساب متجر بالفعل؟ سجل الدخول' : 'متجر أو مطعم جديد؟ سجّل متجرك الآن',
+                    style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
 }
+
 class AsmaaClientAuthWatermark extends StatefulWidget {
   final Widget child;
   const AsmaaClientAuthWatermark({super.key, required this.child});
