@@ -544,6 +544,7 @@ class _B2BLoginScreenState extends State<B2BLoginScreen> {
                     items: const [
                       DropdownMenuItem(value: 'مطاعم', child: Text('مطاعم')),
                       DropdownMenuItem(value: 'سوبرماركت', child: Text('سوبرماركت')),
+                      DropdownMenuItem(value: 'حلويات', child: Text('حلويات (يظهر في قسم حلويات)')),
                       DropdownMenuItem(value: 'صيدليات', child: Text('صيدليات')),
                       DropdownMenuItem(value: 'حلويات', child: Text('حلويات وكافيهات')),
                       DropdownMenuItem(value: 'أدوات منزلية', child: Text('أدوات منزلية ومتاجر')),
