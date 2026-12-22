@@ -1856,6 +1856,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             .where((d) {
               final data = d.data() as Map<String, dynamic>;
               final nm = (data['name'] ?? '').toString();
+              return nm.isNotEmpty && !nm.contains('الصدارة') && !baseNames.contains(nm) && !_disabledCategories.contains(nm);
             })
             .map((d) {
               final data = d.data() as Map<String, dynamic>;
