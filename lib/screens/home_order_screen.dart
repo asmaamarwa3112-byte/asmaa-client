@@ -1856,7 +1856,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             .where((d) {
               final data = d.data() as Map<String, dynamic>;
               final nm = (data['name'] ?? '').toString();
-              return nm.isNotEmpty && !baseNames.contains(nm) && !_disabledCategories.contains(nm);
             })
             .map((d) {
               final data = d.data() as Map<String, dynamic>;
@@ -1885,10 +1884,10 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   final sName = (s['name'] ?? s['storeName'] ?? '').toString();
                   final sCat = (s['category'] ?? '').toString();
                  const standardCats = ['مطاعم', 'صيدليات', 'سوبرماركت', 'حلويات', 'اشحن أي حاجة'];
-                  return sName.isNotEmpty &&
+                    return sName.isNotEmpty &&
+                      !sName.contains('الصدارة') &&
                       !standardCats.contains(sCat) &&
                       !existingCatNames.contains(sName);
-                })
                 .map((sd) {
                   final s = sd.data() as Map<String, dynamic>;
                   final sName = (s['name'] ?? s['storeName'] ?? 'متجر').toString();
