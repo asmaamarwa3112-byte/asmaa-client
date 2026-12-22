@@ -502,227 +502,175 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         child: Text(
                           'اختر من متاجر ومطاعم ($categoryName)',
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: kPrimary),
+
+  Future<void> _openCategoryStoresSheet(String categoryName) async {
+    String searchQuery = '';
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(ctx).size.height * 0.78,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.storefront, color: kPrimary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'متاجر ومطاعم ($categoryName)',
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: kPrimary),
+                          ),
+                        ),
+                        IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    child: TextField(
+                      decoration: InputDecoration(
+                        hintText: 'ابحث باسم المطعم أو المتجر أو الصيدلية...',
+                        prefixIcon: const Icon(Icons.search, color: kPrimary),
+                        isDense: true,
+                        filled: true,
+                        fillColor: Colors.grey.shade100,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
                         ),
                       ),
-                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: kPrimary,
-                      side: const BorderSide(color: kPrimary),
-                      minimumSize: const Size(double.infinity, 44),
+                      onChanged: (v) => setSheetState(() => searchQuery = v.trim()),
                     ),
-                    icon: const Icon(Icons.add_location_alt),
-                    label: const Text('اطلب من أي مكان آخر خارج القائمة'),
-                    onPressed: () {
-                      setState(() {
-                        _selectedStoreId = '';
-                        _selectedStoreName = '';
-                      });
-                      Navigator.pop(ctx);
-                      _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
-                    },
                   ),
-                ),
-                const Divider(),
-                Expanded(
-                  child: StreamBuilder<QuerySnapshot>(
-                    stream: FirebaseFirestore.instance
-                        .collection('stores')
-                        .where('isActive', isEqualTo: true)
-                        .snapshots(),
-                    builder: (context, snap) {
-                      if (!snap.hasData) {
-                        return const Center(child: CircularProgressIndicator(color: kPrimary));
-                      }
-              String normAr(String s) => s
-              .replaceAll('أ', 'ا')
-              .replaceAll('إ', 'ا')
-              .replaceAll('آ', 'ا')
-              .replaceAll('ة', 'ه')
-              .replaceAll('ى', 'ي')
-              .trim();
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: kPrimary,
+                        side: const BorderSide(color: kPrimary),
+                        minimumSize: const Size(double.infinity, 42),
+                      ),
+                      icon: const Icon(Icons.add_location_alt),
+                      label: const Text('اطلب من أي مكان آخر خارج القائمة'),
+                      onPressed: () {
+                        setState(() {
+                          _selectedStoreId = '';
+                          _selectedStoreName = '';
+                        });
+                        Navigator.pop(ctx);
+                        _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+                      },
+                    ),
+                  ),
+                  const Divider(),
+                  Expanded(
+                    child: StreamBuilder<QuerySnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('stores')
+                          .where('isActive', isEqualTo: true)
+                          .snapshots(),
+                      builder: (context, snap) {
+                        if (!snap.hasData) {
+                          return const Center(child: CircularProgressIndicator(color: kPrimary));
+                        }
+                        final filtered = snap.data!.docs.where((d) {
+                          final data = d.data() as Map<String, dynamic>;
+                          final cat = (data['category'] ?? data['categoryName'] ?? '').toString();
+                          final name = (data['name'] ?? data['storeName'] ?? '').toString();
+                          final addr = (data['address'] ?? '').toString();
 
-          final allDocs = snap.data!.docs;
-          final rawClientAddr = _dropoffAddrCtrl.text.trim().isNotEmpty
-              ? _dropoffAddrCtrl.text.trim()
-              : _pickupAddrCtrl.text.trim();
-          final clientAddr = normAr(rawClientAddr);
+                          if (categoryName != 'الصدارة' && cat.isNotEmpty && cat != categoryName) {
+                            return false;
+                          }
+                          if (categoryName == 'الصدارة' && data['isFeatured'] != true && cat != 'الصدارة') {
+                            return false;
+                          }
+                          if (searchQuery.isNotEmpty) {
+                            return name.contains(searchQuery) || addr.contains(searchQuery);
+                          }
+                          return true;
+                        }).toList();
 
-          const zones = [
-            'مدينه نصر',
-            'المقطم',
-            'الاسمرات',
-            'التجمع',
-            'الرحاب',
-            'مدينتي',
-            'مصر الجديده',
-            'المعادي',
-            'حلوان',
-            'شبرا',
-            'العبور',
-            'الشروق',
-            'الهرم',
-            'فيصل',
-            'المهندسين',
-            'الدقي',
-            'اكتوبر',
-            'زايد',
-            'وسط البلد',
-            'الزمالك',
-            'عين شمس',
-            'المطريه',
-            'الزيتون',
-            'حدائق القبه',
-            'العباسيه',
-            'المنيل',
-            'دار السلام',
-            'البساتين',
-            'طره',
-            '15 مايو',
-            'بدر',
-            'العاصمه الاداريه',
-          ];
+                        if (filtered.isEmpty) {
+                          return const Center(
+                            child: Text('لا توجد متاجر مطابقة لبحثك، اطلب من أي مكان بالزر أعلاه'),
+                          );
+                        }
 
-          String clientZone = '';
-          for (final z in zones) {
-            if (clientAddr.contains(z)) {
-              clientZone = z;
-              break;
-            }
-          }
+                        return ListView.separated(
+                          padding: const EdgeInsets.all(12),
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                          itemBuilder: (_, i) {
+                            final doc = filtered[i];
+                            final s = doc.data() as Map<String, dynamic>;
+                            final String name = (s['name'] ?? s['storeName'] ?? 'متجر').toString();
+                            final String addr = (s['address'] ?? '').toString();
+                            final double rating = ((s['rating'] ?? 5.0) as num).toDouble();
+                            final bool isOpen = s['isOpen'] != false;
 
-          final filtered = allDocs.where((d) {
-            final data = d.data() as Map<String, dynamic>;
-            final cat =
-                (data['category'] ?? data['categoryName'] ?? '').toString();
-            if (cat.isNotEmpty && cat != categoryName) return false;
-
-            final storeZone = normAr(
-              (data['zone'] ?? data['area'] ?? '').toString(),
-            );
-            final storeAddr = normAr(
-              '${data['zone'] ?? ''} ${data['area'] ?? ''} ${data['address'] ?? ''}',
-            );
-
-            if (clientZone.isNotEmpty) {
-              if (storeZone.isNotEmpty) {
-                return storeZone.contains(clientZone) ||
-                    clientZone.contains(storeZone);
-              }
-              return storeAddr.contains(clientZone);
-            }
-
-            if (clientAddr.isNotEmpty && storeZone.isNotEmpty) {
-              return clientAddr.contains(storeZone);
-            }
-
-            return true;
-          }).toList();
-
-                      if (filtered.isEmpty) {
-                        return const Center(
-                          child: Text('لا توجد متاجر مسجلة في هذا القسم حالياً، اطلب من أي مكان بالزر أعلاه'),
-                        );
-                      }
-
-                      return ListView.separated(
-                        padding: const EdgeInsets.all(12),
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 8),
-                        itemBuilder: (_, i) {
-                      final doc = filtered[i];
-                      final s = doc.data() as Map<String, dynamic>;
-                      final String name = (s['name'] ?? s['storeName'] ?? 'متجر').toString();
-                      final String addr = (s['address'] ?? '').toString();
-                      final double rating = ((s['rating'] ?? 5.0) as num).toDouble();
-                      final bool isOpen = s['isOpen'] != false;
-                      final String ik = (s['iconKey'] ?? '').toString();
-
-                      IconData storeIcon = Icons.storefront;
-                      if (ik == 'restaurant') storeIcon = Icons.restaurant;
-                      else if (ik == 'drinks') storeIcon = Icons.local_cafe;
-                      else if (ik == 'sweets') storeIcon = Icons.cake;
-                      else if (ik == 'supermarket' || ik == 'market') storeIcon = Icons.shopping_cart;
-                      else if (ik == 'pharmacy') storeIcon = Icons.local_pharmacy;
-                      else if (ik == 'butcher') storeIcon = Icons.kebab_dining;
-                      else if (ik == 'vegetables') storeIcon = Icons.eco;
-                      else if (ik == 'electronics') storeIcon = Icons.devices;
-                      else if (ik == 'clothes') storeIcon = Icons.checkroom;
-                      else if (ik == 'gifts') storeIcon = Icons.card_giftcard;
-                      else if (ik == 'bakery') storeIcon = Icons.bakery_dining;
-
-                      return Card(
-                        color: isOpen ? Colors.white : Colors.grey.shade200,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: isOpen ? kPrimary : Colors.grey,
-                            child: Icon(storeIcon, color: Colors.white),
-                          ),
-                          title: Row(
-                            children: [
-                              Expanded(
-                                child: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: isOpen ? Colors.green.shade100 : Colors.red.shade100,
-                                  borderRadius: BorderRadius.circular(6),
+                            return Card(
+                              color: isOpen ? Colors.white : Colors.grey.shade200,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: isOpen ? kPrimary : Colors.grey,
+                                  child: const Icon(Icons.storefront, color: Colors.white),
                                 ),
-                                child: Text(
-                                  isOpen ? 'مفتوح' : 'مغلق',
-                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: isOpen ? Colors.green.shade800 : Colors.red.shade800),
+                                title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                subtitle: Text('$addr\n⭐ ${rating.toStringAsFixed(1)}', style: const TextStyle(fontSize: 11)),
+                                isThreeLine: true,
+                                trailing: ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: isOpen ? kPrimary : Colors.grey,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  onPressed: !isOpen ? null : () async {
+                                    setState(() {
+                                      _selectedStoreId = doc.id;
+                                      _selectedStoreName = name;
+                                      if (addr.isNotEmpty) _pickupAddrCtrl.text = addr;
+                                      if (s['lat'] != null && s['lng'] != null) {
+                                        _pickupLatLng = LatLng(
+                                          (s['lat'] as num).toDouble(),
+                                          (s['lng'] as num).toDouble(),
+                                        );
+                                      }
+                                    });
+                                    Navigator.pop(ctx);
+                                    _recalculateTrip();
+                                    await _openStoreMenuPicker(doc.id, name);
+                                    _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+                                    _snack('تم اختيار ($name) كنقطة استلام');
+                                  },
+                                  child: Text(isOpen ? 'اختيار' : 'مغلق'),
                                 ),
                               ),
-                            ],
-                          ),
-                          subtitle: Text('$addr\n⭐ ${rating.toStringAsFixed(1)}', style: const TextStyle(fontSize: 11)),
-                          isThreeLine: true,
-                          trailing: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: isOpen ? kPrimary : Colors.grey,
-                              foregroundColor: Colors.white,
-                            ),
-                            onPressed: !isOpen ? null : () async {
-                              setState(() {
-                                _selectedStoreId = doc.id;
-                                _selectedStoreName = name;
-                                if (addr.isNotEmpty) _pickupAddrCtrl.text = addr;
-                                if (s['lat'] != null && s['lng'] != null) {
-                                  _pickupLatLng = LatLng(
-                                    (s['lat'] as num).toDouble(),
-                                    (s['lng'] as num).toDouble(),
-                                  );
-                                }
-                              });
-                              Navigator.pop(ctx);
-                              _recalculateTrip();
-                              await _openStoreMenuPicker(doc.id, name);
-                              _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-                              _snack('تم اختيار ($name) كنقطة استلام');
-                            },
-                            child: Text(isOpen ? 'اختيار' : 'مغلق'),
-                          ),
-                         ),
+                            );
+                          },
                         );
-                        },
-                      );
-                    },
+                      },
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
   Future<void> _openStoreMenuPicker(String storeId, String storeName) async {
     final snap = await FirebaseFirestore.instance
         .collection('stores')
@@ -1450,13 +1398,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       return;
     }
 
-    final bool isOpenZoneService =
-        _selectedType == 'ride' || _selectedType == 'banota' || _selectedType == 'shipping';
-    if (!isOpenZoneService && _distanceKm > 15.0) {
-      _snack('عذراً، أقصى مسافة للطلبات العادية 15 كم. استخدم (اشحن أي حاجة) للمسافات المفتوحة.', isError: true);
-      return;
-    }
-
     if (_selectedType == 'banota') {
       final ok = await _ensureBanotaIdVerified();
       if (!ok) return;
@@ -1505,30 +1446,43 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         }
       }
 
-      if (!isOpenZoneService) {
-        final drvSnap = await FirebaseFirestore.instance
-            .collection('drivers')
-            .where('isOnline', isEqualTo: true)
-            .where('isApproved', isEqualTo: true)
-            .where('specialty', isEqualTo: 'normal')
-            .get();
+     final String targetSpecialty = _selectedType == 'banota'
+          ? 'banota'
+          : (_selectedType == 'shipping'
+              ? 'shipping'
+              : (_selectedType == 'ride' ? 'ride' : 'normal'));
 
-        double bestDist = 15.0;
-        for (final d in drvSnap.docs) {
-          final dd = d.data();
-          final dLat = (dd['lat'] as num?)?.toDouble();
-          final dLng = (dd['lng'] as num?)?.toDouble();
-          if (dLat == null || dLng == null) continue;
-          final dist = Geolocator.distanceBetween(_pickupLatLng!.latitude, _pickupLatLng!.longitude, dLat, dLng) / 1000.0;
-          // أولوية مندوب B2B ضمن 500 متر
-          if (storeAssignedDrivers.contains(d.id) && dist <= 0.5) {
-            targetDriverId = d.id;
-            break;
-          }
-          if (dist <= bestDist) {
-            bestDist = dist;
-            targetDriverId = d.id;
-          }
+      final drvSnap = await FirebaseFirestore.instance
+          .collection('drivers')
+          .where('isOnline', isEqualTo: true)
+          .where('isApproved', isEqualTo: true)
+          .get();
+
+      double bestDist = double.infinity;
+      for (final d in drvSnap.docs) {
+        final dd = d.data();
+        final bool isB2BOnly = dd['isB2BOnly'] == true;
+        final bool isThisStoreDriver = storeAssignedDrivers.contains(d.id);
+
+        if (storeAssignedDrivers.isNotEmpty) {
+          if (!isThisStoreDriver) continue;
+        } else {
+          if (isB2BOnly) continue;
+          final spec = (dd['specialty'] ?? 'normal').toString();
+          if (spec != targetSpecialty && spec != 'all') continue;
+        }
+
+        final dLat = (dd['lat'] as num?)?.toDouble();
+        final dLng = (dd['lng'] as num?)?.toDouble();
+        if (dLat == null || dLng == null) continue;
+
+        final distFromPickup = Geolocator.distanceBetween(_pickupLatLng!.latitude, _pickupLatLng!.longitude, dLat, dLng) / 1000.0;
+        final distFromDropoff = Geolocator.distanceBetween(_dropoffLatLng!.latitude, _dropoffLatLng!.longitude, dLat, dLng) / 1000.0;
+        final dist = distFromPickup < distFromDropoff ? distFromPickup : distFromDropoff;
+
+        if (dist < bestDist) {
+          bestDist = dist;
+          targetDriverId = d.id;
         }
       }
 
@@ -1705,9 +1659,9 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     final bool isShipping = _selectedType == 'shipping';
     final bool isOpenZone = isRideOrBanota || isShipping;
     final String currentAddr = isRideOrBanota ? _pickupAddrCtrl.text : _dropoffAddrCtrl.text;
-
     final baseCategories = <Map<String, dynamic>>[
-      {'type': 'normal', 'name': 'مطاعم', 'sub': 'اطلب طعامك', 'icon': Icons.restaurant, 'color': Colors.orange},
+      {'type': 'normal', 'name': 'الصدارة', 'sub': 'المتاجر المميزة', 'icon': Icons.workspace_premium, 'color': Colors.amber.shade800},
+      {'type': 'normal', 'name': 'مطاعم', 'sub': 'اطلب طعامك', 'icon': Icons.restaurant, 'color': Colors.orange}  
       {'type': 'normal', 'name': 'سوبرماركت', 'sub': 'مقاضي البيت', 'icon': Icons.shopping_cart, 'color': Colors.green},
       {'type': 'normal', 'name': 'صيدليات', 'sub': 'أدوية وروشتات', 'icon': Icons.local_pharmacy, 'color': Colors.teal},
       {'type': 'ride', 'name': 'وصلني مشوار', 'sub': 'أسرع مشوار', 'icon': Icons.two_wheeler, 'color': Colors.blue},
@@ -2052,31 +2006,25 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             ),
           ],
 
-          // شارة نطاق الزون
+          // شارة النطاق المفتوح لكل الجمهورية
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: isOpenZone ? Colors.blue.shade50 : Colors.green.shade50,
+              color: Colors.blue.shade50,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: isOpenZone ? Colors.blue.shade200 : Colors.green.shade200),
+              border: Border.all(color: Colors.blue.shade200),
             ),
             child: Row(
               children: [
-                Icon(
-                  isOpenZone ? Icons.public : Icons.radar,
-                  color: isOpenZone ? Colors.blue.shade800 : Colors.green.shade800,
-                  size: 18,
-                ),
+                Icon(Icons.public, color: Colors.blue.shade800, size: 18),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    isOpenZone
-                        ? 'نطاق مفتوح بالكامل: متاح في جميع محافظات ومراكز مصر'
-                        : 'نطاق التوصيل السريع: حتى 15 كم داخل منطقتك',
+                    'نطاق مفتوح بالكامل: اطلب من أي مكان لأي مكان في جمهورية مصر العربية',
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.bold,
-                      color: isOpenZone ? Colors.blue.shade900 : Colors.green.shade900,
+                      color: Colors.blue.shade900,
                     ),
                   ),
                 ),
@@ -2337,28 +2285,83 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
           const SizedBox(height: 8),
 
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(double.infinity, 44),
-              side: const BorderSide(color: kPrimary),
+              if (isShipping)
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 44),
+                      side: const BorderSide(color: kPrimary),
+                    ),
+                    onPressed: () async {
+                      final img = await ImagePicker().pickImage(
+                        source: ImageSource.camera,
+                        imageQuality: 45,
+                        maxWidth: 700,
+                      );
+                      if (img != null && mounted) {
+                        final bytes = await File(img.path).readAsBytes();
+                        setState(() => _orderPhotoBase64 = base64Encode(bytes));
+                      }
+                    },
+                    icon: const Icon(Icons.camera_alt, color: kPrimary, size: 20),
+                    label: Text(
+                      _orderPhotoBase64 == null ? 'تصوير الشحنة بالكاميرا' : 'تم التصوير ✓',
+                      style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 44),
+                      side: const BorderSide(color: kPrimary),
+                    ),
+                    onPressed: () async {
+                      final img = await ImagePicker().pickImage(
+                        source: ImageSource.gallery,
+                        imageQuality: 45,
+                        maxWidth: 700,
+                      );
+                      if (img != null && mounted) {
+                        final bytes = await File(img.path).readAsBytes();
+                        setState(() => _orderPhotoBase64 = base64Encode(bytes));
+                      }
+                    },
+                    icon: const Icon(Icons.photo_library, color: kPrimary, size: 20),
+                    label: Text(
+                      _orderPhotoBase64 == null ? 'صورة من الاستوديو' : 'تم الإرفاق ✓',
+                      style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          else
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 44),
+                side: const BorderSide(color: kPrimary),
+              ),
+              onPressed: () async {
+                final img = await ImagePicker().pickImage(
+                  source: ImageSource.camera,
+                  imageQuality: 45,
+                  maxWidth: 700,
+                );
+                if (img != null && mounted) {
+                  final bytes = await File(img.path).readAsBytes();
+                  setState(() => _orderPhotoBase64 = base64Encode(bytes));
+                }
+              },
+              icon: const Icon(Icons.camera_alt, color: kPrimary, size: 20),
+              label: Text(
+                _orderPhotoBase64 == null ? 'تصوير روشتة أو قائمة طلبات بالكاميرا' : 'تم إرفاق صورة الطلب ✓',
+                style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold),
+              ),
             ),
-            onPressed: () async {
-              final img = await ImagePicker().pickImage(
-                source: ImageSource.camera,
-                imageQuality: 45,
-                maxWidth: 700,
-              );
-              if (img != null && mounted) {
-                final bytes = await File(img.path).readAsBytes();
-                setState(() => _orderPhotoBase64 = base64Encode(bytes));
-              }
-            },
-            icon: const Icon(Icons.camera_alt, color: kPrimary, size: 20),
-            label: Text(
-              _orderPhotoBase64 == null ? 'تصوير روشتة أو قائمة طلبات بالكاميرا' : 'تم إرفاق صورة الطلب ✓',
-              style: const TextStyle(color: kPrimary, fontWeight: FontWeight.bold),
-            ),
-          ),
 
           const SizedBox(height: 10),
 
@@ -3178,10 +3181,64 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               gradient: const LinearGradient(colors: [kPrimary, kAccent]),
               borderRadius: BorderRadius.circular(18),
             ),
-            child: Column(
+             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_clientName, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _clientName,
+                        style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.edit, color: Colors.white, size: 20),
+                      tooltip: 'تعديل الاسم',
+                      onPressed: () {
+                        final editCtrl = TextEditingController(text: _clientName);
+                        showDialog(
+                          context: context,
+                          builder: (ctx) => Directionality(
+                            textDirection: TextDirection.rtl,
+                            child: AlertDialog(
+                              title: const Text('تعديل الاسم', style: TextStyle(color: kPrimary)),
+                              content: TextField(
+                                controller: editCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'الاسم الجديد',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: const Text('إلغاء'),
+                                ),
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
+                                  onPressed: () async {
+                                    final newName = editCtrl.text.trim();
+                                    if (newName.length < 2 || _clientId.isEmpty) return;
+                                    final db = FirebaseFirestore.instance;
+                                    await db.collection('clients').doc(_clientId).set({'name': newName}, SetOptions(merge: true));
+                                    await db.collection('users').doc(_clientId).set({'name': newName}, SetOptions(merge: true));
+                                    final prefs = await SharedPreferences.getInstance();
+                                    await prefs.setString('client_name', newName);
+                                    if (mounted) setState(() => _clientName = newName);
+                                    if (ctx.mounted) Navigator.pop(ctx);
+                                    _snack('تم تحديث اسمك بنجاح');
+                                  },
+                                  child: const Text('حفظ'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
                 Text(_clientPhone, style: const TextStyle(color: Colors.white70, fontSize: 13)),
                 const Divider(color: Colors.white24, height: 20),
                 Row(
