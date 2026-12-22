@@ -11,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
 
 class ClientChatScreen extends StatefulWidget {
-  final String chatDocPath; // مثال: 'orders/ORDER_ID/messages' أو 'support_chats/CLIENT_ID/messages'
+  final String chatDocPath;
   final String title;
 
   const ClientChatScreen({
@@ -30,6 +30,7 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
   final AudioPlayer _audioPlayer = AudioPlayer();
 
   String _myId = 'client';
+  String _myPhone = '';
   String _myName = 'عميل';
   bool _isRecording = false;
   bool _isSending = false;
@@ -47,7 +48,8 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
-      _myId = prefs.getString('client_id') ?? prefs.getString('client_phone') ?? 'client';
+      _myPhone = prefs.getString('client_phone') ?? prefs.getString('client_id') ?? '';
+      _myId = _myPhone.isNotEmpty ? _myPhone : (prefs.getString('client_id') ?? 'client');
       _myName = prefs.getString('client_name') ?? 'عميل';
     });
   }
@@ -67,9 +69,15 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
     setState(() => _isSending = true);
     await ClientHelpers.playClick();
 
+    final db = FirebaseFirestore.instance;
+    final String previewText = cleanText.isNotEmpty
+        ? cleanText
+        : (imageBase64 != null ? '📷 صورة مرفقة' : '🎤 رسالة صوتية');
+
     try {
       await _messagesRef.add({
         'senderId': _myId,
+        'senderPhone': _myPhone,
         'senderName': _myName,
         'senderRole': 'client',
         'text': cleanText,
@@ -77,6 +85,33 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
         'audioBase64': audioBase64,
         'createdAt': FieldValue.serverTimestamp(),
       });
+
+      if (widget.chatDocPath.startsWith('support_chats/')) {
+        final parts = widget.chatDocPath.split('/');
+        if (parts.length >= 2) {
+          final docId = parts[1];
+          await db.collection('support_chats').doc(docId).set({
+            'userId': _myId,
+            'clientId': _myId,
+            'phone': _myPhone,
+            'name': _myName,
+            'senderName': _myName,
+            'role': 'client',
+            'userType': 'client',
+            'lastMessage': previewText,
+            'unreadByAdmin': true,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+
+          await db.collection('admin_live_alerts').add({
+            'type': 'client_support_msg',
+            'title': 'رسالة دعم من عميل: $_myName',
+            'body': '$_myPhone: $previewText',
+            'userId': _myId,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        }
+      }
     } finally {
       if (mounted) setState(() => _isSending = false);
     }
@@ -147,6 +182,7 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
       text: 'موقعي الحالي:\nhttps://google.com{pos.latitude},${pos.longitude}',
     );
   }
+
   @override
   void dispose() {
     _msgCtrl.dispose();
