@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/client_helpers.dart';
 import 'home_order_screen.dart';
 import 'orders_history_screen.dart';
@@ -107,11 +108,14 @@ class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
 
   Future<void> _loadData() async {
     await ClientHelpers.syncAdminConfig();
+    final prefs = await SharedPreferences.getInstance();
+    final savedPhone = prefs.getString('client_phone') ?? prefs.getString('client_id') ?? '';
+    final savedName = prefs.getString('client_name') ?? '';
     final data = await ClientHelpers.loadClientProfile();
     if (!mounted) return;
     setState(() {
-      _nameCtrl.text = (data['name'] ?? '').toString();
-      _phoneCtrl.text = (data['phone'] ?? '').toString();
+      _nameCtrl.text = (data['name'] ?? savedName).toString();
+      _phoneCtrl.text = (data['phone'] ?? savedPhone).toString();
       _streetCtrl.text = (data['street'] ?? data['address'] ?? '').toString();
       _buildingCtrl.text = (data['building'] ?? '').toString();
       _floorCtrl.text = (data['floor'] ?? '').toString();
@@ -121,8 +125,17 @@ class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
   }
 
   Future<void> _saveProfile() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    if (uid.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    final docId = prefs.getString('client_id') ??
+        prefs.getString('client_phone') ??
+        FirebaseAuth.instance.currentUser?.uid ??
+        '';
+    if (docId.isEmpty) return;
+
+    final newName = _nameCtrl.text.trim();
+    final newPhone = _phoneCtrl.text.trim();
+    if (newName.isEmpty) return;
+
     setState(() => _savingProfile = true);
     try {
       final fullAddress = [
@@ -133,9 +146,9 @@ class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
         if (_landmarkCtrl.text.trim().isNotEmpty) 'بجوار ${_landmarkCtrl.text.trim()}',
       ].join(' - ');
 
-      await FirebaseFirestore.instance.collection('clients').doc(uid).set({
-        'name': _nameCtrl.text.trim(),
-        'phone': _phoneCtrl.text.trim(),
+      final updateData = {
+        'name': newName,
+        'phone': newPhone.isNotEmpty ? newPhone : docId,
         'address': fullAddress,
         'street': _streetCtrl.text.trim(),
         'building': _buildingCtrl.text.trim(),
@@ -143,11 +156,17 @@ class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
         'apt': _aptCtrl.text.trim(),
         'landmark': _landmarkCtrl.text.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      };
+
+      final db = FirebaseFirestore.instance;
+      await db.collection('clients').doc(docId).set(updateData, SetOptions(merge: true));
+      await db.collection('users').doc(docId).set(updateData, SetOptions(merge: true));
+      await prefs.setString('client_name', newName);
+      if (newPhone.isNotEmpty) await prefs.setString('client_phone', newPhone);
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم حفظ بياناتك وعنوانك بنجاح'), backgroundColor: Colors.green),
+        const SnackBar(content: Text('تم حفظ بياناتك واسمك بنجاح'), backgroundColor: Colors.green),
       );
     } catch (_) {} finally {
       if (mounted) setState(() => _savingProfile = false);
@@ -270,13 +289,17 @@ class _MoreAndSupportTabState extends State<_MoreAndSupportTab> {
                   leading: const Icon(Icons.logout, color: Colors.red),
                   title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 14)),
                   onTap: () async {
-  await FirebaseAuth.instance.signOut();
-  if (!context.mounted) return;
-  Navigator.of(context).pushAndRemoveUntil(
-    MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
-    (route) => false,
-  );
-},
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.remove('client_id');
+                    await prefs.remove('client_phone');
+                    await prefs.remove('client_name');
+                    await FirebaseAuth.instance.signOut();
+                    if (!context.mounted) return;
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
+                      (route) => false,
+                    );
+                  },
                 ),
               ],
             ),
