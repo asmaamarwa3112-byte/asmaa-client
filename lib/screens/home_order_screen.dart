@@ -479,31 +479,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   }
 
   Future<void> _openCategoryStoresSheet(String categoryName) async {
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: SizedBox(
-            height: MediaQuery.of(ctx).size.height * 0.72,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.storefront, color: kPrimary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'اختر من متاجر ومطاعم ($categoryName)',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: kPrimary),
-
-  Future<void> _openCategoryStoresSheet(String categoryName) async {
     String searchQuery = '';
     await showModalBottomSheet(
       context: context,
@@ -667,7 +642,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             ),
           ),
         ),
-      ),
       ),
     );
   }
