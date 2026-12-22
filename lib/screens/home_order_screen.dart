@@ -2011,66 +2011,52 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   ),
                 ],
 
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    childAspectRatio: 1.05,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
-                  ),
-                  itemCount: allCats.length,
-                  itemBuilder: (_, i) {
-                    final c = allCats[i];
-                    final selected = _selectedCategoryName == c['name'];
-                    final Color col = c['color'] as Color;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () async {
-                        ClientHelpers.playClick();
-                        setState(() {
-                          _selectedType = c['type'];
-                          _selectedCategoryName = c['name'];
-                          if (_selectedType == 'shipping') {
-                            _vehicleType = 'tricycle';
-                          } else {
-                            _vehicleType = 'bike';
-                          }
-                          if ((_selectedType == 'ride' || _selectedType == 'banota') &&
-                              _pickupAddrCtrl.text.isEmpty &&
-                              _dropoffAddrCtrl.text.isNotEmpty) {
-                            _pickupAddrCtrl.text = _dropoffAddrCtrl.text;
-                            _pickupLatLng = _dropoffLatLng;
-                            _dropoffAddrCtrl.clear();
-                            _dropoffLatLng = null;
-                          }
-                        });
-                        _recalculateTrip();
-                        if (_selectedType == 'normal') {
-                          final sid = (c['storeId'] ?? '').toString();
+                         if (_selectedType == 'normal') {
+                          String sid = (c['storeId'] ?? '').toString();
+                          Map<String, dynamic> matchedStore = {};
+                          final String catName = c['name'].toString().trim();
+
                           if (sid.isNotEmpty) {
                             final stDoc = await FirebaseFirestore.instance.collection('stores').doc(sid).get();
-                            final s = stDoc.data() ?? {};
+                            matchedStore = stDoc.data() ?? {};
+                          } else {
+                            // ربط القسم المضاف من المدير بمتجر B2B المطابق له في الاسم تلقائياً
+                            final byName = (storesSnap.data?.docs ?? []).where((sd) {
+                              final s = sd.data() as Map<String, dynamic>;
+                              final sn = (s['name'] ?? s['storeName'] ?? '').toString().trim();
+                              return sn.isNotEmpty &&
+                                  (sn == catName || sn.contains(catName) || catName.contains(sn));
+                            }).toList();
+                            if (byName.isNotEmpty) {
+                              sid = byName.first.id;
+                              matchedStore = byName.first.data() as Map<String, dynamic>;
+                            }
+                          }
+
+                          if (sid.isNotEmpty) {
                             setState(() {
                               _selectedStoreId = sid;
-                              _selectedStoreName = c['name'];
-                              if ((s['address'] ?? '').toString().isNotEmpty) _pickupAddrCtrl.text = s['address'];
-                              if (s['lat'] != null && s['lng'] != null) {
-                                _pickupLatLng = LatLng((s['lat'] as num).toDouble(), (s['lng'] as num).toDouble());
+                              _selectedStoreName = catName;
+                              if ((matchedStore['address'] ?? '').toString().isNotEmpty) {
+                                _pickupAddrCtrl.text = matchedStore['address'];
+                              }
+                              if (matchedStore['lat'] != null && matchedStore['lng'] != null) {
+                                _pickupLatLng = LatLng(
+                                  (matchedStore['lat'] as num).toDouble(),
+                                  (matchedStore['lng'] as num).toDouble(),
+                                );
                               }
                             });
                             _recalculateTrip();
-                            await _openStoreMenuPicker(sid, c['name']);
+                            await _openStoreMenuPicker(sid, catName);
                             _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-                            _snack('تم اختيار (${c['name']}) كنقطة استلام');
+                            _snack('تم اختيار ($catName) كنقطة استلام');
                           } else {
-                            _openCategoryStoresSheet(c['name']);
+                            _openCategoryStoresSheet(catName);
                           }
                         } else {
                           _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
-                        }
-                      },
+                         }
                       child: Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
