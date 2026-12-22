@@ -1888,7 +1888,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       !sName.contains('الصدارة') &&
                       !standardCats.contains(sCat) &&
                       !existingCatNames.contains(sName);
-                .map((sd) {
+                    })
+                  .map((sd) {
                   final s = sd.data() as Map<String, dynamic>;
                   final sName = (s['name'] ?? s['storeName'] ?? 'متجر').toString();
                   return {
