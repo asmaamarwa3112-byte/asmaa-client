@@ -1635,15 +1635,14 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     final bool isOpenZone = isRideOrBanota || isShipping;
     final String currentAddr = isRideOrBanota ? _pickupAddrCtrl.text : _dropoffAddrCtrl.text;
     final baseCategories = <Map<String, dynamic>>[
-      {'type': 'normal', 'name': 'الصدارة', 'sub': 'المتاجر المميزة', 'icon': Icons.workspace_premium, 'color': Colors.amber.shade800},
-      {'type': 'normal', 'name': 'مطاعم', 'sub': 'اطلب طعامك', 'icon': Icons.restaurant, 'color': Colors.orange}, 
-      {'type': 'normal', 'name': 'سوبرماركت', 'sub': 'مقاضي البيت', 'icon': Icons.shopping_cart, 'color': Colors.green},
-      {'type': 'normal', 'name': 'صيدليات', 'sub': 'أدوية وروشتات', 'icon': Icons.local_pharmacy, 'color': Colors.teal},
       {'type': 'ride', 'name': 'وصلني مشوار', 'sub': 'أسرع مشوار', 'icon': Icons.two_wheeler, 'color': Colors.blue},
       {'type': 'banota', 'name': 'مشوار بنوتة', 'sub': 'كابتن بنوتة فقط', 'icon': Icons.woman_2, 'color': kAccent},
       {'type': 'shipping', 'name': 'اشحن أي حاجة', 'sub': 'تروسيكل / نقل', 'icon': Icons.local_shipping, 'color': Colors.indigo},
+      {'type': 'normal', 'name': 'سوبرماركت', 'sub': 'مقاضي البيت', 'icon': Icons.shopping_cart, 'color': Colors.green},
+      {'type': 'normal', 'name': 'صيدليات', 'sub': 'أدوية وروشتات', 'icon': Icons.local_pharmacy, 'color': Colors.teal},
+      {'type': 'normal', 'name': 'مطاعم', 'sub': 'اطلب طعامك', 'icon': Icons.restaurant, 'color': Colors.orange},
     ];
-
+    
     return RefreshIndicator(
       color: kPrimary,
       onRefresh: () async {
@@ -1851,7 +1850,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             default: return kPrimary;
           }
         }
-        final extraCats = (snap.data?.docs ?? [])
+              final extraCats = (snap.data?.docs ?? [])
             .where((d) {
               final data = d.data() as Map<String, dynamic>;
               final nm = (data['name'] ?? '').toString();
@@ -1863,96 +1862,226 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               return {
                 'type': 'normal',
                 'name': (data['name'] ?? '').toString(),
-                'sub': 'توصيل سريع',
+                'sub': (data['storeId'] ?? '').toString().isNotEmpty ? 'متجر شريك' : 'توصيل سريع',
                 'icon': mapIcon(ik),
                 'color': mapColor(ik),
+                'storeId': (data['storeId'] ?? '').toString(),
               };
             })
             .toList();
-              final allCats = [...activeBase, ...extraCats];
 
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  childAspectRatio: 1.05,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                ),
-                itemCount: allCats.length,
-                itemBuilder: (_, i) {
-                  final c = allCats[i];
-                  final selected = _selectedCategoryName == c['name'];
-                  final Color col = c['color'] as Color;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () {
+        return StreamBuilder<QuerySnapshot>(
+          stream: FirebaseFirestore.instance
+              .collection('stores')
+              .where('isActive', isEqualTo: true)
+              .snapshots(),
+          builder: (context, storesSnap) {
+            final existingCatNames = {...baseNames, ...extraCats.map((e) => e['name'])};
+            final b2bStoreCats = (storesSnap.data?.docs ?? [])
+                .where((sd) {
+                  final s = sd.data() as Map<String, dynamic>;
+                  final sName = (s['name'] ?? s['storeName'] ?? '').toString();
+                  final sCat = (s['category'] ?? '').toString();
+                  const standardCats = ['مطاعم', 'صيدليات', 'سوبرماركت', 'اشحن أي حاجة'];
+                  return sName.isNotEmpty &&
+                      !sName.contains('الصدارة') &&
+                      !standardCats.contains(sCat) &&
+                      !existingCatNames.contains(sName);
+                })
+                .map((sd) {
+                  final s = sd.data() as Map<String, dynamic>;
+                  final sName = (s['name'] ?? s['storeName'] ?? 'متجر').toString();
+                  return {
+                    'type': 'normal',
+                    'name': sName,
+                    'sub': 'متجر شريك',
+                    'icon': Icons.storefront,
+                    'color': kPrimary,
+                    'storeId': sd.id,
+                  };
+                })
+                .toList();
+
+            final allCats = [...activeBase, ...extraCats, ...b2bStoreCats];
+            final bool isSadaraSelected = _selectedCategoryName == 'الصدارة';
+
+            return Column(
+              children: [
+                if (!_disabledCategories.contains('الصدارة'))
+                  InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                                        onTap: () async {
                       ClientHelpers.playClick();
+                      final sadaraList = (storesSnap.data?.docs ?? []).where((sd) {
+                        final nm = ((sd.data() as Map<String, dynamic>)['name'] ?? '').toString();
+                        return nm.contains('الصدارة');
+                      }).toList();
+
                       setState(() {
-                        _selectedType = c['type'];
-                        _selectedCategoryName = c['name'];
-                        if (_selectedType == 'shipping') {
-                          _vehicleType = 'tricycle';
-                        } else {
-                          _vehicleType = 'bike';
-                        }
-  if ((_selectedType == 'ride' || _selectedType == 'banota') &&
-    _pickupAddrCtrl.text.isEmpty &&
-    _dropoffAddrCtrl.text.isNotEmpty) {
-  _pickupAddrCtrl.text = _dropoffAddrCtrl.text;
-  _pickupLatLng = _dropoffLatLng;
-  _dropoffAddrCtrl.clear();
-  _dropoffLatLng = null;
-}
+                        _selectedType = 'normal';
+                        _selectedCategoryName = 'الصدارة';
+                        _vehicleType = 'bike';
                       });
-                      _recalculateTrip();
-                      if (_selectedType == 'normal') {
-                        _openCategoryStoresSheet(c['name']);
+
+                      if (sadaraList.isNotEmpty) {
+                        final sd = sadaraList.first;
+                        final s = sd.data() as Map<String, dynamic>;
+                        final sName = (s['name'] ?? 'الصدارة للأدوات المنزلية').toString();
+                        setState(() {
+                          _selectedStoreId = sd.id;
+                          _selectedStoreName = sName;
+                          if ((s['address'] ?? '').toString().isNotEmpty) _pickupAddrCtrl.text = s['address'];
+                          if (s['lat'] != null && s['lng'] != null) {
+                            _pickupLatLng = LatLng((s['lat'] as num).toDouble(), (s['lng'] as num).toDouble());
+                          }
+                        });
+                        _recalculateTrip();
+                        await _openStoreMenuPicker(sd.id, sName);
+                        _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+                        _snack('تم اختيار ($sName) كنقطة استلام');
                       } else {
-                        _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+                        _recalculateTrip();
+                        _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
                       }
                     },
+
                     child: Container(
-                      padding: const EdgeInsets.all(6),
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       decoration: BoxDecoration(
-                        color: selected ? kPrimary : Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: selected ? kPrimary : Colors.grey.shade200, width: 1.5),
-                        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 3)],
+                        gradient: isSadaraSelected
+                            ? const LinearGradient(colors: [kPrimary, kAccent])
+                            : LinearGradient(colors: [Colors.amber.shade700, Colors.orange.shade600]),
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4)],
                       ),
-                      child: Column(
+                      child: const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          CircleAvatar(
-                            radius: 18,
-                            backgroundColor: selected ? Colors.white24 : col.withOpacity(0.12),
-                            child: Icon(c['icon'] as IconData, color: selected ? Colors.white : col, size: 20),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            c['name'],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: selected ? Colors.white : Colors.black87,
-                            ),
-                          ),
-                          Text(
-                            c['sub'],
-                            maxLines: 1,
-                            style: TextStyle(fontSize: 9.5, color: selected ? Colors.white70 : Colors.black54),
+                          Icon(Icons.workspace_premium, color: Colors.white, size: 28),
+                          SizedBox(width: 10),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'الصدارة للأدوات المنزلية',
+                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                              ),
+                              Text(
+                                'المتاجر والخدمات المميزة - اطلب مباشرة',
+                                style: TextStyle(fontSize: 11, color: Colors.white70),
+                              ),
+                            ],
                           ),
                         ],
                       ),
                     ),
-                  );
-                },
-              );
-            },
-          ),
+                  ),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    childAspectRatio: 1.05,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemCount: allCats.length,
+                  itemBuilder: (_, i) {
+                    final c = allCats[i];
+                    final selected = _selectedCategoryName == c['name'];
+                    final Color col = c['color'] as Color;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () async {
+                        ClientHelpers.playClick();
+                        setState(() {
+                          _selectedType = c['type'];
+                          _selectedCategoryName = c['name'];
+                          if (_selectedType == 'shipping') {
+                            _vehicleType = 'tricycle';
+                          } else {
+                            _vehicleType = 'bike';
+                          }
+                          if ((_selectedType == 'ride' || _selectedType == 'banota') &&
+                              _pickupAddrCtrl.text.isEmpty &&
+                              _dropoffAddrCtrl.text.isNotEmpty) {
+                            _pickupAddrCtrl.text = _dropoffAddrCtrl.text;
+                            _pickupLatLng = _dropoffLatLng;
+                            _dropoffAddrCtrl.clear();
+                            _dropoffLatLng = null;
+                          }
+                        });
+                        _recalculateTrip();
+                        if (_selectedType == 'normal') {
+                          final sid = (c['storeId'] ?? '').toString();
+                          if (sid.isNotEmpty) {
+                            final stDoc = await FirebaseFirestore.instance.collection('stores').doc(sid).get();
+                            final s = stDoc.data() ?? {};
+                            setState(() {
+                              _selectedStoreId = sid;
+                              _selectedStoreName = c['name'];
+                              if ((s['address'] ?? '').toString().isNotEmpty) _pickupAddrCtrl.text = s['address'];
+                              if (s['lat'] != null && s['lng'] != null) {
+                                _pickupLatLng = LatLng((s['lat'] as num).toDouble(), (s['lng'] as num).toDouble());
+                              }
+                            });
+                            _recalculateTrip();
+                            await _openStoreMenuPicker(sid, c['name']);
+                            _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+                            _snack('تم اختيار (${c['name']}) كنقطة استلام');
+                          } else {
+                            _openCategoryStoresSheet(c['name']);
+                          }
+                        } else {
+                          _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: selected ? kPrimary : Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: selected ? kPrimary : Colors.grey.shade200, width: 1.5),
+                          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 3)],
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            CircleAvatar(
+                              radius: 18,
+                              backgroundColor: selected ? Colors.white24 : col.withOpacity(0.12),
+                              child: Icon(c['icon'] as IconData, color: selected ? Colors.white : col, size: 20),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              c['name'],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: selected ? Colors.white : Colors.black87,
+                              ),
+                            ),
+                            Text(
+                              c['sub'],
+                              maxLines: 1,
+                              style: TextStyle(fontSize: 9.5, color: selected ? Colors.white70 : Colors.black54),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            );
+          },
+        );
+      },
+    ),
 
           const SizedBox(height: 10),
 
