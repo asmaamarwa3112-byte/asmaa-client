@@ -2110,7 +2110,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                               child: Icon(c['icon'] as IconData, color: selected ? Colors.white : col, size: 20),
                             ),
                             const SizedBox(height: 5),
-                            Text(
+                                                        Text(
                               c['name'],
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -2119,7 +2119,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                 fontWeight: FontWeight.bold,
                                 color: selected ? Colors.white : Colors.black87,
                               ),
-                             ),
+                            ),
                             Text(
                               c['sub'],
                               maxLines: 1,
@@ -2128,14 +2128,16 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                           ],
                         ),
                       ),
+                    );
                   },
                 ),
               ],
-            ),
+            );
           },
-        ),
+        );
       },
     ),
+
           const SizedBox(height: 10),
 
           // شارة وقت الذروة أو المطر لو مفعلة من المدير
