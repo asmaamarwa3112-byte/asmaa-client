@@ -3543,46 +3543,65 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-              children: [
-              QrImageView(
-                data: 'https://drive.google.com/file/d/1XzDYDARVgHg0eqS_z1Q1bWBZC04Cvhrn/view?usp=drivesdk',
-                version: QrVersions.auto,
-                size: 75,
-              ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-        Text(
-'كود الدعوة: Asmaa_Elmostafa_3112',
-  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-),      
-                        const SizedBox(height: 4),
-                        const Text(
-                          'امسح الـ QR Code أو شارك الكود مع أصدقائك واكسب نقاط مكافآت',
-                          style: TextStyle(fontSize: 11.5, color: Colors.black54),
-                        ),
-                      ],
+                    StreamBuilder<DocumentSnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('app_config')
+                          .doc('master')
+                          .snapshots(),
+                      builder: (context, cfgSnap) {
+                        final cfg =
+                            (cfgSnap.data?.data() as Map<String, dynamic>?) ??
+                                {};
+                        final clientLink = (cfg['clientUpdateUrl'] ??
+                                'https://google.com')
+                            .toString();
+                        return Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                QrImageView(
+                                  data: clientLink,
+                                  version: QrVersions.auto,
+                                  size: 75,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'كود الدعوة: Asmaa_Elmostafa_3112',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      const Text(
+                                        'امسح الـ QR Code أو شارك الكود مع أصدقائك واكسب نقاط مكافآت.',
+                                        style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: Colors.black54),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.share, color: kPrimary),
+                                  onPressed: () {
+                                    ClientHelpers.openWhatsApp(
+                                      'SHARE_ONLY',
+                                      'حمّل تطبيق أسماء المصطفى الآن:\n$clientLink\nكود الدعوة: Asmaa_Elmostafa_3112',
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.share, color: kPrimary),
-                    onPressed: () {
-                      ClientHelpers.openWhatsApp(
-                        'SHARE_ONLY',
-                         'حمّل تطبيق أسماء المصطفى الآن:\nhttps://google.com الدعوة: Asmaa_Elmostafa_3112',
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
 
           Card(
             child: ListTile(
