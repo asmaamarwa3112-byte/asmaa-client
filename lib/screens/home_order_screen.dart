@@ -2096,11 +2096,10 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   },
                 ),
               ],
-            );
+            ),
           },
         );
       },
-    ),
 
           const SizedBox(height: 10),
 
