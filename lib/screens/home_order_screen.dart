@@ -2092,15 +2092,15 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                           ],
                         ),
                       ),
-                    );
+                    ),
                   },
                 ),
               ],
             ),
           },
-        );
+        ),
       },
-
+    ),
           const SizedBox(height: 10),
 
           // شارة وقت الذروة أو المطر لو مفعلة من المدير
