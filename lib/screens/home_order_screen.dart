@@ -3549,7 +3549,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               child: Row(
               children: [
               QrImageView(
-                data: 'Asmaa_Elmostafa_3112',
+                data: 'https://google.com',
                 version: QrVersions.auto,
                 size: 75,
               ),
@@ -3575,7 +3575,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     onPressed: () {
                       ClientHelpers.openWhatsApp(
                         'SHARE_ONLY',
-                         'كود الدعوة: Asmaa💞Elmostafa-$_referralCode',
+                         'حمّل تطبيق أسماء المصطفى الآن:\nhttps://google.com الدعوة: Asmaa_Elmostafa_3112',
                       );
                     },
                   ),
