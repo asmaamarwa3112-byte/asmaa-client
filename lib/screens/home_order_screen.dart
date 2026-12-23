@@ -414,20 +414,57 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     final cfg = cfgDoc.data() ?? {};
     double fee = 0.0;
 
-    if (_selectedType == 'ride' || _selectedType == 'banota') {
+        // التحقق من وجود تسعيرة خاصة للمتجر المختار أو القسم المختار من المدير
+    double? customFreeKm;
+    double? customBaseFare;
+    double? customPerKm;
+    if (_selectedStoreId.isNotEmpty) {
+      final stDoc = await FirebaseFirestore.instance
+          .collection('stores')
+          .doc(_selectedStoreId)
+          .get();
+      final sm = stDoc.data() ?? {};
+      if (sm['customBaseFare'] != null) {
+        customFreeKm = (sm['customFreeKm'] as num?)?.toDouble();
+        customBaseFare = (sm['customBaseFare'] as num?)?.toDouble();
+        customPerKm = (sm['customPerKm'] as num?)?.toDouble();
+      }
+    }
+    if (customBaseFare == null && _selectedCategoryName.isNotEmpty) {
+      final catSnap = await FirebaseFirestore.instance
+          .collection('custom_categories')
+          .where('name', isEqualTo: _selectedCategoryName)
+          .limit(1)
+          .get();
+      if (catSnap.docs.isNotEmpty) {
+        final cm = catSnap.docs.first.data();
+        if (cm['customBaseFare'] != null) {
+          customFreeKm = (cm['customFreeKm'] as num?)?.toDouble();
+          customBaseFare = (cm['customBaseFare'] as num?)?.toDouble();
+          customPerKm = (cm['customPerKm'] as num?)?.toDouble();
+        }
+      }
+    }
+
+    if (customBaseFare != null) {
+      final double fKm = customFreeKm ?? 3.0;
+      final double pKm = customPerKm ?? 3.0;
+      final double extra = dist > fKm ? (dist - fKm) : 0.0;
+      fee = (customBaseFare + (extra * pKm)).ceilToDouble();
+    } else if (_selectedType == 'ride' || _selectedType == 'banota') {
       if (_vehicleType == 'car') {
         final double base = ((cfg['carBaseFare'] ?? cfg['rideBaseFare'] ?? 25) as num).toDouble();
         final double perKm = ((cfg['carPerKm'] ?? cfg['ridePerKm'] ?? 7) as num).toDouble();
         final double perMin = ((cfg['carPerMin'] ?? cfg['ridePerMin'] ?? 1.5) as num).toDouble();
         final double minFare = ((cfg['carMinFare'] ?? 35) as num).toDouble();
-        final calc = base + (dist * perKm) + (mins * perMin);
+        final double calc = base + (dist * perKm) + (mins * perMin);
         fee = (calc < minFare ? minFare : calc).ceilToDouble();
       } else {
         final double base = ((cfg['rideBaseFare'] ?? cfg['baseFare'] ?? 15) as num).toDouble();
         final double perKm = ((cfg['ridePerKm'] ?? cfg['perKmRate'] ?? 5) as num).toDouble();
         final double perMin = ((cfg['ridePerMin'] ?? 1) as num).toDouble();
         final double minFare = ((cfg['rideMinFare'] ?? 25) as num).toDouble();
-        final calc = base + (dist * perKm) + (mins * perMin);
+        final double calc = base + (dist * perKm) + (mins * perMin);
         fee = (calc < minFare ? minFare : calc).ceilToDouble();
       }
     } else if (_selectedType == 'shipping') {
@@ -436,7 +473,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         final double perKm = ((cfg['truckPerKm'] ?? 12) as num).toDouble();
         fee = (base + (dist * perKm)).ceilToDouble();
       } else {
-        final double base = ((cfg['tricycleBaseFare'] ?? cfg['shippingBaseFare'] ?? 40) as num).toDouble();
+        final double base = ((cfg['tricycleBaseFare'] ?? cfg['shippingBaseFare'] ?? 35) as num).toDouble();
         final double perKm = ((cfg['tricyclePerKm'] ?? cfg['shippingPerKm'] ?? 7) as num).toDouble();
         fee = (base + (dist * perKm)).ceilToDouble();
       }
@@ -444,7 +481,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       final double base = ((cfg['normalBaseFare'] ?? cfg['baseFare'] ?? 20) as num).toDouble();
       final double freeKm = ((cfg['normalFreeKm'] ?? 3) as num).toDouble();
       final double perKm = ((cfg['normalPerKm'] ?? cfg['perKmRate'] ?? 3) as num).toDouble();
-      final extra = dist > freeKm ? (dist - freeKm) : 0.0;
+      final double extra = dist > freeKm ? (dist - freeKm) : 0.0;
       fee = (base + (extra * perKm)).ceilToDouble();
     }
 
@@ -1230,9 +1267,39 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     );
   }
 
-  Future<void> _applyPromoCode() async {
+    Future<void> _applyPromoCode() async {
     final code = _promoCtrl.text.trim().toUpperCase();
     if (code.isEmpty) return;
+
+    // 1. البحث أولاً في كوبونات الخصم التي أنشأها المدير (promo_codes)
+    final promoDoc = await FirebaseFirestore.instance
+        .collection('promo_codes')
+        .doc(code)
+        .get();
+    if (promoDoc.exists) {
+      final d = promoDoc.data()!;
+      final bool isAct = d['isActive'] != false;
+      final int maxUses = ((d['maxUses'] ?? 100) as num).toInt();
+      final int used = ((d['usedCount'] ?? 0) as num).toInt();
+      if (!isAct || used >= maxUses) {
+        _snack('هذا الكوبون منتهي الصلاحية أو غير نشط', isError: true);
+        return;
+      }
+      final double rawVal = ((d['value'] ?? 0) as num).toDouble();
+      final String pType = (d['type'] ?? 'fixed').toString();
+      final double discount = pType == 'percent'
+          ? (_deliveryFee * (rawVal / 100.0)).ceilToDouble()
+          : rawVal;
+      await promoDoc.reference.update({'usedCount': FieldValue.increment(1)});
+      setState(() {
+        _discountAmount = discount;
+        _appliedPromo = code;
+      });
+      _snack('تم تطبيق كوبون ($code) بخصم ${discount.toInt()} جنيه 🎉');
+      return;
+    }
+
+    // 2. البحث في العروض القديمة (offers) كخيار احتياطي
     final snap = await FirebaseFirestore.instance
         .collection('offers')
         .where('code', isEqualTo: code)
@@ -1249,7 +1316,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       _discountAmount = val;
       _appliedPromo = code;
     });
-    _snack('تم تطبيق كود الخصم ($code) بقيمة ${val.toInt()} جنيه!');
+    _snack('تم تطبيق كود الخصم ($code) بقيمة ${val.toInt()} جنيه');
   }
 
   Future<void> _redeemPointsForDiscount() async {
@@ -2834,6 +2901,38 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                         spacing: 8,
                         runSpacing: 8,
                         children: [
+                             if (st == 'pending') ...[
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.teal.shade700,
+                                      foregroundColor: Colors.white),
+                                  icon: const Icon(Icons.bolt, size: 18),
+                                  label: const Text('زود 5 ج لتسريع القبول'),
+                                  onPressed: () async {
+                                    await doc.reference.update({
+                                      'deliveryFee': FieldValue.increment(5),
+                                      'totalPrice': FieldValue.increment(5),
+                                      'driverEarn': FieldValue.increment(5),
+                                    });
+                                    _snack('تمت زيادة 5 ج.م لتسريع قبول الكابتن ⚡');
+                                  },
+                                ),
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.deepOrange,
+                                      foregroundColor: Colors.white),
+                                  icon: const Icon(Icons.flash_on, size: 18),
+                                  label: const Text('زود 10 ج لتسريع القبول'),
+                                  onPressed: () async {
+                                    await doc.reference.update({
+                                      'deliveryFee': FieldValue.increment(10),
+                                      'totalPrice': FieldValue.increment(10),
+                                      'driverEarn': FieldValue.increment(10),
+                                    });
+                                    _snack('تمت زيادة 10 ج.م لتسريع قبول الكابتن 🚀');
+                                  },
+                                ),
+                              ],
                           if (canCancel)
                             ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
