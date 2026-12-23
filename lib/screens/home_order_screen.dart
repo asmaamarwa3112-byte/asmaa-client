@@ -100,8 +100,22 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     _cleanupExpiredPendingOrders();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && _tabIndex == 1) setState(() {});
-    });
-  }
+       if (_clientPhone.isNotEmpty) {
+      FirebaseFirestore.instance
+          .collection('clients')
+          .doc(_clientPhone)
+          .snapshots()
+          .listen((doc) async {
+        if (!mounted) return;
+        if (!doc.exists || (doc.data()?['isBlocked'] == true)) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove('client_phone');
+          if (mounted) {
+            Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
+          }
+        }
+      });
+    }
   
   void _initChatNotifications() {
     if (_clientId.isEmpty) return;
