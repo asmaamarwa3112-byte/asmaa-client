@@ -87,6 +87,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
         if (!_seenIncomingIds.contains(d.id)) {
           _seenIncomingIds.add(d.id);
           final o = d.data();
+          ClientHelpers.playAlert();
           ClientHelpers.showInstantNotification(
             'طلب جديد من تطبيق العميل!',
             'العميل ${o['clientName'] ?? ''} طلب من متجرك الآن - يرجى التجهيز',
@@ -890,6 +891,56 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                                       color: Colors.black87,
                                     ),
                                   ),
+                                                                        if ((o['details'] ?? '')
+                                          .toString()
+                                          .trim()
+                                          .isNotEmpty) ...[
+                                        const SizedBox(height: 6),
+                                        Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.all(8),
+                                          decoration: BoxDecoration(
+                                            color: Colors.amber.shade50,
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            border: Border.all(
+                                                color: Colors.amber.shade300),
+                                          ),
+                                          child: Text(
+                                            'الأصناف المطلوبة:\n${o['details']}',
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.black87,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                      if (o['storeStatus'] != 'ready') ...[
+                                        const SizedBox(height: 8),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          child: ElevatedButton.icon(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor:
+                                                  Colors.green.shade700,
+                                              foregroundColor: Colors.white,
+                                            ),
+                                            icon: const Icon(Icons.check_circle,
+                                                size: 18),
+                                            label: const Text(
+                                                'تم تجهيز الأوردر (جاهز للمندوب)'),
+                                            onPressed: () async {
+                                              await d.reference.update({
+                                                'storeStatus': 'ready',
+                                              });
+                                              _snack(
+                                                  'تم إشعار المندوب والعميل بأن الأوردر جاهز ✅');
+                                            },
+                                          ),
+                                        ),
+                                      ],
+                                  
                                   const SizedBox(height: 8),
                                   Wrap(
                                     spacing: 6,
