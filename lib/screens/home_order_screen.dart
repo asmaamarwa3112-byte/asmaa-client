@@ -100,7 +100,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     _cleanupExpiredPendingOrders();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && _tabIndex == 1) setState(() {});
-       if (_clientPhone.isNotEmpty) {
+    });
+    if (_clientPhone.isNotEmpty) {
       FirebaseFirestore.instance
           .collection('clients')
           .doc(_clientPhone)
@@ -116,6 +117,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         }
       });
     }
+  }
   
   void _initChatNotifications() {
     if (_clientId.isEmpty) return;
