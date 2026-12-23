@@ -778,8 +778,10 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       },
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  SizedBox(
+             const SizedBox(height: 10),
+              SafeArea(
+                top: false,
+                child: SizedBox(   
                     width: double.infinity,
                     height: 48,
                     child: ElevatedButton(
@@ -815,6 +817,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                       ),
                     ),
                   ),
+                 ),
                 ],
               ),
             ),
