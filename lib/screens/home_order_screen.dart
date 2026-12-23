@@ -2119,6 +2119,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                 fontWeight: FontWeight.bold,
                                 color: selected ? Colors.white : Colors.black87,
                               ),
+                             ),
                             Text(
                               c['sub'],
                               maxLines: 1,
@@ -2127,7 +2128,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                           ],
                         ),
                       ),
-                    ),
                   },
                 ),
               ],
