@@ -250,7 +250,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               actions: [
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
-                  onPressed: () => ClientHelpers.openWhatsApp('SHARE_ONLY', updateUrl),
+                  onPressed: () => launchUrl(Uri.parse(updateUrl), mode: LaunchMode.externalApplication),
                   child: const Text('تحديث الآن'),
                 ),
               ],
