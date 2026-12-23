@@ -2011,7 +2011,43 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   ),
                 ],
 
-                         if (_selectedType == 'normal') {
+                  GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    childAspectRatio: 1.05,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemCount: allCats.length,
+                  itemBuilder: (_, i) {
+                    final c = allCats[i];
+                    final selected = _selectedCategoryName == c['name'];
+                    final Color col = c['color'] as Color;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () async {
+                        ClientHelpers.playClick();
+                        setState(() {
+                          _selectedType = c['type'];
+                          _selectedCategoryName = c['name'];
+                          if (_selectedType == 'shipping') {
+                            _vehicleType = 'tricycle';
+                          } else {
+                            _vehicleType = 'bike';
+                          }
+                          if ((_selectedType == 'ride' || _selectedType == 'banota') &&
+                              _pickupAddrCtrl.text.isEmpty &&
+                              _dropoffAddrCtrl.text.isNotEmpty) {
+                            _pickupAddrCtrl.text = _dropoffAddrCtrl.text;
+                            _pickupLatLng = _dropoffLatLng;
+                            _dropoffAddrCtrl.clear();
+                            _dropoffLatLng = null;
+                          }
+                        });
+                        _recalculateTrip();
+                        if (_selectedType == 'normal') {
                           String sid = (c['storeId'] ?? '').toString();
                           Map<String, dynamic> matchedStore = {};
                           final String catName = c['name'].toString().trim();
@@ -2020,7 +2056,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                             final stDoc = await FirebaseFirestore.instance.collection('stores').doc(sid).get();
                             matchedStore = stDoc.data() ?? {};
                           } else {
-                            // ربط القسم المضاف من المدير بمتجر B2B المطابق له في الاسم تلقائياً
                             final byName = (storesSnap.data?.docs ?? []).where((sd) {
                               final s = sd.data() as Map<String, dynamic>;
                               final sn = (s['name'] ?? s['storeName'] ?? '').toString().trim();
@@ -2056,7 +2091,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                           }
                         } else {
                           _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
-                         }
+                        }
+                      },
                       child: Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
