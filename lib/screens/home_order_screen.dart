@@ -3549,7 +3549,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
               child: Row(
               children: [
               QrImageView(
-                data: 'https://google.com',
+                data: 'https://drive.google.com/file/d/1XzDYDARVgHg0eqS_z1Q1bWBZC04Cvhrn/view?usp=drivesdk',
                 version: QrVersions.auto,
                 size: 75,
               ),
