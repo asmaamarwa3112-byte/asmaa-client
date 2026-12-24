@@ -176,6 +176,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
   Future<void> _openAddProductDialog() async {
     final nameCtrl = TextEditingController();
     final priceCtrl = TextEditingController();
+    final offerCtrl = TextEditingController();
     String? itemPhotoBase64;
     bool saving = false;
     String selectedTier = 'retail';
@@ -201,9 +202,16 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                       border: OutlineInputBorder(),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: priceCtrl,
+                    const SizedBox(height: 10),
+TextField(
+  controller: offerCtrl,
+  keyboardType: TextInputType.number,
+  decoration: const InputDecoration(
+    labelText: 'سعر العرض / الخصم (اختياري)',
+    hintText: 'اتركه فارغاً إذا لم يكن هناك عرض',
+    border: OutlineInputBorder(),
+  ),
+), 
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
                       labelText: 'السعر (جنيه مصري)',
@@ -309,6 +317,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                           'imageUrl': '',
                           'isAvailable': true,
                           'tier': selectedTier,
+                          'offerPrice': offerCtrl.text.trim(),
                           'createdAt': FieldValue.serverTimestamp(),
                         });
                         if (ctx.mounted) Navigator.pop(ctx);
