@@ -2248,12 +2248,13 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                             );
                           },
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              );
-            }
+              ),
+            );
+          }
                           
               void openTierSheet(String storeId, String ownerTitle) {
                 showModalBottomSheet(
