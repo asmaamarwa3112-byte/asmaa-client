@@ -1981,10 +1981,13 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   final sName = (s['name'] ?? s['storeName'] ?? '').toString();
                   final sCat = (s['category'] ?? '').toString();
                  const standardCats = ['مطاعم', 'صيدليات', 'سوبرماركت', 'حلويات', 'اشحن أي حاجة'];
-                    return sName.isNotEmpty &&
-                      !sName.contains('الصدارة') &&
-                      !standardCats.contains(sCat) &&
-                      !existingCatNames.contains(sName);
+                    final lowS = sName.toLowerCase();
+return sName.isNotEmpty &&
+    !sName.contains('الصدارة') &&
+    !sName.contains('صدارة') &&
+    !lowS.contains('sadara') &&
+    !standardCats.contains(sCat) &&
+    !existingCatNames.contains(sName);
                     })
                   .map((sd) {
                   final s = sd.data() as Map<String, dynamic>;
