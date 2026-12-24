@@ -2548,28 +2548,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                               matchedStore = byName.first.data() as Map<String, dynamic>;
                             }
                           }
-
-                          if (sid.isNotEmpty) {
-                            setState(() {
-                              _selectedStoreId = sid;
-                              _selectedStoreName = catName;
-                              if ((matchedStore['address'] ?? '').toString().isNotEmpty) {
-                                _pickupAddrCtrl.text = matchedStore['address'];
-                              }
-                              if (matchedStore['lat'] != null && matchedStore['lng'] != null) {
-                                _pickupLatLng = LatLng(
-                                  (matchedStore['lat'] as num).toDouble(),
-                                  (matchedStore['lng'] as num).toDouble(),
-                                );
-                              }
-                            });
-                            _recalculateTrip();
-                            showProductsSheet(sid, catName, 'all');
-                            _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-                            _snack('تم اختيار ($catName) كنقطة استلام');
-                          } else {
-                            _openCategoryStoresSheet(catName);
-                          }
+                          openCategoryStoresSheet(catName);
                         } else {
                           _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
                         }
@@ -4195,7 +4174,7 @@ class _SadaraMovingBannerState extends State<_SadaraMovingBanner>
                 child: SlideTransition(
                   position: _slideAnim,
                   child: const Text(
-                    'جهّز عروستك / جهّز بنتك ✨ جهاز العروسة من الصدارة للأدوات المنزلية',
+                    'جهّز عروستك / جهّز بنتك ✨ جهاز العروسة من الصدارة للأدوات المنزلية ☺️ بشرى سارة لاصحاب المحلات بيع جمله و جملة الجمله☺️ ☺️',
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.visible,
