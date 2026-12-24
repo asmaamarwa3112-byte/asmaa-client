@@ -2246,28 +2246,35 @@ return StatefulBuilder(
               _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
               _snack('تمت إضافة ($q × $name) إلى طلبك ✅');
             },
-            child: const Text('أضف للطلب', style: TextStyle(fontSize: 11)),
-          ),
+                      child: const Text('أضف للطلب', style: TextStyle(fontSize: 11)),
         ),
-      ],
-    );
-  },
+      ),
+    ],
+  );
+},
 ),
-                                        ],
-                                      ),
-                                    );
-                                  },
-                                );
-                              },
-                          ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          }
-                          
+],
+),
+),
+],
+),
+);
+},
+);
+},
+);
+},
+);
+},
+),
+),
+],
+),
+),
+),
+);
+}
+
               void openTierSheet(String storeId, String ownerTitle) {
                 showModalBottomSheet(
                   context: context,
