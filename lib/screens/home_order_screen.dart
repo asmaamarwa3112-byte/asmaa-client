@@ -2023,92 +2023,210 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                     fontWeight: FontWeight.bold,
                                     color: kPrimary)),
                           ),
-                          Expanded(
+                           Expanded(
                             child: StreamBuilder<QuerySnapshot>(
-                              stream: FirebaseFirestore.instance
-                                  .collection('stores')
-                                  .doc(storeId)
-                                  .collection('menu_items')
-                                  .where('tier', isEqualTo: tier)
-                                  .snapshots(),
+                              stream: tier == 'all'
+                                  ? FirebaseFirestore.instance
+                                      .collection('stores')
+                                      .doc(storeId)
+                                      .collection('menu_items')
+                                      .snapshots()
+                                  : FirebaseFirestore.instance
+                                      .collection('stores')
+                                      .doc(storeId)
+                                      .collection('menu_items')
+                                      .where('tier', isEqualTo: tier)
+                                      .snapshots(),
                               builder: (context, snap) {
                                 final docs = snap.data?.docs ?? [];
                                 if (docs.isEmpty) {
                                   return const Center(
-                                      child: Text('لا توجد أصناف مضافة في هذا القسم بعد'));
+                                      child: Text(
+                                          'لا توجد أصناف مضافة في هذا القسم بعد'));
                                 }
                                 return GridView.builder(
-                                  padding: const EdgeInsets.all(12),
+                                  padding:
+                                      const EdgeInsets.fromLTRB(12, 12, 12, 42),
                                   gridDelegate:
                                       const SliverGridDelegateWithFixedCrossAxisCount(
                                     crossAxisCount: 2,
                                     mainAxisSpacing: 10,
                                     crossAxisSpacing: 10,
-                                    childAspectRatio: 0.82,
+                                    childAspectRatio: 0.74,
                                   ),
                                   itemCount: docs.length,
                                   itemBuilder: (_, i) {
-                                    final m = docs[i].data() as Map<String, dynamic>;
-                                    final b64 = (m['imageBase64'] ?? '').toString();
+                                    final m = docs[i].data()
+                                        as Map<String, dynamic>;
+                                    final b64 =
+                                        (m['imageBase64'] ?? '').toString();
                                     final name = (m['name'] ?? '').toString();
                                     final price = (m['price'] ?? 0).toString();
+                                    final offerPrice =
+                                        (m['offerPrice'] ?? '').toString();
+                                    final hasOffer = offerPrice.isNotEmpty &&
+                                        (double.tryParse(offerPrice) ?? 0) > 0;
+                                    final finalPrice =
+                                        hasOffer ? offerPrice : price;
                                     return Card(
                                       shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(14)),
-                                      child: InkWell(
-                                        borderRadius: BorderRadius.circular(14),
-                                        onTap: () {
-                                          setState(() {
-                                            _selectedType = 'normal';
-                                            _selectedStoreId = storeId;
-                                            _selectedStoreName = title;
-                                            final current = _detailsCtrl.text.trim();
-                                            final line = '$name ($price ج.م)';
-                                            _detailsCtrl.text = current.isEmpty
-                                                ? line
-                                                : '$current\n$line';
-                                          });
-                                          Navigator.pop(ctx);
-                                          _homeScrollCtrl.animateTo(260,
-                                              duration: const Duration(milliseconds: 300),
-                                              curve: Curves.easeOut);
-                                          _snack('تمت إضافة ($name) إلى طلبك ✅');
-                                        },
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: [
-                                            Expanded(
-                                              child: b64.isNotEmpty
-                                                  ? ClipRRect(
-                                                      borderRadius:
-                                                          const BorderRadius.vertical(
-                                                              top: Radius.circular(14)),
-                                                      child: Image.memory(
-                                                          base64Decode(b64),
-                                                          fit: BoxFit.cover),
-                                                    )
-                                                  : const Icon(Icons.shopping_bag,
-                                                      size: 48, color: Colors.grey),
-                                            ),
-                                            Padding(
-                                              padding: const EdgeInsets.all(8),
-                                              child: Column(
+                                          borderRadius:
+                                              BorderRadius.circular(14)),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Expanded(
+                                            child: GestureDetector(
+                                              onTap: b64.isEmpty
+                                                  ? null
+                                                  : () {
+                                                      showDialog(
+                                                        context: context,
+                                                        builder: (_) => Dialog(
+                                                          child:
+                                                              InteractiveViewer(
+                                                            child: Image.memory(
+                                                              base64Decode(b64),
+                                                              fit: BoxFit
+                                                                  .contain,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      );
+                                                    },
+                                              child: Stack(
+                                                fit: StackFit.expand,
                                                 children: [
-                                                  Text(name,
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                          fontWeight: FontWeight.bold,
-                                                          fontSize: 13)),
-                                                  Text('$price ج.م',
-                                                      style: const TextStyle(
-                                                          color: kPrimary,
-                                                          fontWeight: FontWeight.bold)),
+                                                  b64.isNotEmpty
+                                                      ? ClipRRect(
+                                                          borderRadius:
+                                                              const BorderRadius
+                                                                  .vertical(
+                                                                  top: Radius
+                                                                      .circular(
+                                                                          14)),
+                                                          child: Image.memory(
+                                                              base64Decode(b64),
+                                                              fit:
+                                                                  BoxFit.cover),
+                                                        )
+                                                      : const Icon(
+                                                          Icons.shopping_bag,
+                                                          size: 48,
+                                                          color: Colors.grey),
+                                                  if (hasOffer)
+                                                    Positioned(
+                                                      top: 6,
+                                                      right: 6,
+                                                      child: Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                                horizontal: 6,
+                                                                vertical: 2),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: Colors.red,
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(6),
+                                                        ),
+                                                        child: const Text(
+                                                          'عرض 🔥',
+                                                          style: TextStyle(
+                                                              color:
+                                                                  Colors.white,
+                                                              fontSize: 10,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold),
+                                                        ),
+                                                      ),
+                                                    ),
                                                 ],
                                               ),
                                             ),
-                                          ],
-                                        ),
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.all(6),
+                                            child: Column(
+                                              children: [
+                                                Text(name,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                        fontSize: 12.5)),
+                                                if (hasOffer)
+                                                  Text(
+                                                    '$offerPrice ج.م (بدلاً من $price)',
+                                                    style: const TextStyle(
+                                                        color: Colors.red,
+                                                        fontSize: 11,
+                                                        fontWeight:
+                                                            FontWeight.bold),
+                                                  )
+                                                else
+                                                  Text('$price ج.م',
+                                                      style: const TextStyle(
+                                                          color: kPrimary,
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                          FontWeight.bold)),
+                                                const SizedBox(height: 4),
+                                                SizedBox(
+                                                  height: 28,
+                                                  width: double.infinity,
+                                                  child: ElevatedButton(
+                                                    style: ElevatedButton
+                                                        .styleFrom(
+                                                      backgroundColor: kPrimary,
+                                                      foregroundColor:
+                                                          Colors.white,
+                                                      padding: EdgeInsets.zero,
+                                                    ),
+                                                    onPressed: () {
+                                                      setState(() {
+                                                        _selectedType =
+                                                            'normal';
+                                                        _selectedStoreId =
+                                                            storeId;
+                                                        _selectedStoreName =
+                                                            title;
+                                                        final current =
+                                                            _detailsCtrl.text
+                                                                .trim();
+                                                        final line =
+                                                            '$name ($finalPrice ج.م)';
+                                                        _detailsCtrl.text =
+                                                            current.isEmpty
+                                                                ? line
+                                                                : '$current\n$line';
+                                                      });
+                                                      Navigator.pop(ctx);
+                                                      _homeScrollCtrl.animateTo(
+                                                          260,
+                                                          duration:
+                                                              const Duration(
+                                                                  milliseconds:
+                                                                      300),
+                                                          curve: Curves.easeOut);
+                                                      _snack(
+                                                          'تمت إضافة ($name) إلى طلبك ✅');
+                                                    },
+                                                    child: const Text(
+                                                        'أضف للطلب',
+                                                        style: TextStyle(
+                                                            fontSize: 11)),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     );
                                   },
@@ -2132,7 +2250,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   builder: (ctx) => Directionality(
                     textDirection: TextDirection.rtl,
                     child: Padding(
-                      padding: const EdgeInsets.all(18),
+                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 42),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -2226,7 +2344,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   builder: (ctx) => Directionality(
                     textDirection: TextDirection.rtl,
                     child: Padding(
-                      padding: const EdgeInsets.all(18),
+                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 42),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -2446,7 +2564,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                               }
                             });
                             _recalculateTrip();
-                            await _openStoreMenuPicker(sid, catName);
+                            showProductsSheet(sid, catName, 'all');
                             _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
                             _snack('تم اختيار ($catName) كنقطة استلام');
                           } else {
