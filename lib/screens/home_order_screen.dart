@@ -2002,40 +2002,317 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             final allCats = [...activeBase, ...extraCats, ...b2bStoreCats];
             final bool isSadaraSelected = _selectedCategoryName == 'الصدارة للأدوات المنزلية';
 
-            Future<void> openSadaraStore() async {
-              ClientHelpers.playClick();
-              final sadaraList = (storesSnap.data?.docs ?? []).where((sd) {
-                final nm = ((sd.data() as Map<String, dynamic>)['name'] ?? '').toString();
-                return nm.contains('الصدارة');
-              }).toList();
-
-              setState(() {
-                _selectedType = 'normal';
-                _selectedCategoryName = 'الصدارة للأدوات المنزلية';
-                _vehicleType = 'bike';
-              });
-
-              if (sadaraList.isNotEmpty) {
-                final sd = sadaraList.first;
-                final s = sd.data() as Map<String, dynamic>;
-                final sName = (s['name'] ?? 'الصدارة للأدوات المنزلية').toString();
-                setState(() {
-                  _selectedStoreId = sd.id;
-                  _selectedStoreName = sName;
-                  if ((s['address'] ?? '').toString().isNotEmpty) _pickupAddrCtrl.text = s['address'];
-                  if (s['lat'] != null && s['lng'] != null) {
-                    _pickupLatLng = LatLng((s['lat'] as num).toDouble(), (s['lng'] as num).toDouble());
-                  }
-                });
-                _recalculateTrip();
-                await _openStoreMenuPicker(sd.id, sName);
-                _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-                _snack('تم اختيار ($sName) كنقطة استلام');
-              } else {
-                _recalculateTrip();
-                _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+               void showProductsSheet(String storeId, String title, String tier) {
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                  ),
+                  builder: (ctx) => Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: SizedBox(
+                      height: MediaQuery.of(context).size.height * 0.78,
+                      child: Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Text(title,
+                                style: const TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.bold,
+                                    color: kPrimary)),
+                          ),
+                          Expanded(
+                            child: StreamBuilder<QuerySnapshot>(
+                              stream: FirebaseFirestore.instance
+                                  .collection('stores')
+                                  .doc(storeId)
+                                  .collection('menu_items')
+                                  .where('tier', isEqualTo: tier)
+                                  .snapshots(),
+                              builder: (context, snap) {
+                                final docs = snap.data?.docs ?? [];
+                                if (docs.isEmpty) {
+                                  return const Center(
+                                      child: Text('لا توجد أصناف مضافة في هذا القسم بعد'));
+                                }
+                                return GridView.builder(
+                                  padding: const EdgeInsets.all(12),
+                                  gridDelegate:
+                                      const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    mainAxisSpacing: 10,
+                                    crossAxisSpacing: 10,
+                                    childAspectRatio: 0.82,
+                                  ),
+                                  itemCount: docs.length,
+                                  itemBuilder: (_, i) {
+                                    final m = docs[i].data() as Map<String, dynamic>;
+                                    final b64 = (m['imageBase64'] ?? '').toString();
+                                    final name = (m['name'] ?? '').toString();
+                                    final price = (m['price'] ?? 0).toString();
+                                    return Card(
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(14)),
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(14),
+                                        onTap: () {
+                                          setState(() {
+                                            _selectedType = 'normal';
+                                            _selectedStoreId = storeId;
+                                            _selectedStoreName = title;
+                                            final current = _detailsCtrl.text.trim();
+                                            final line = '$name ($price ج.م)';
+                                            _detailsCtrl.text = current.isEmpty
+                                                ? line
+                                                : '$current\n$line';
+                                          });
+                                          Navigator.pop(ctx);
+                                          _homeScrollCtrl.animateTo(260,
+                                              duration: const Duration(milliseconds: 300),
+                                              curve: Curves.easeOut);
+                                          _snack('تمت إضافة ($name) إلى طلبك ✅');
+                                        },
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                                          children: [
+                                            Expanded(
+                                              child: b64.isNotEmpty
+                                                  ? ClipRRect(
+                                                      borderRadius:
+                                                          const BorderRadius.vertical(
+                                                              top: Radius.circular(14)),
+                                                      child: Image.memory(
+                                                          base64Decode(b64),
+                                                          fit: BoxFit.cover),
+                                                    )
+                                                  : const Icon(Icons.shopping_bag,
+                                                      size: 48, color: Colors.grey),
+                                            ),
+                                            Padding(
+                                              padding: const EdgeInsets.all(8),
+                                              child: Column(
+                                                children: [
+                                                  Text(name,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                          fontWeight: FontWeight.bold,
+                                                          fontSize: 13)),
+                                                  Text('$price ج.م',
+                                                      style: const TextStyle(
+                                                          color: kPrimary,
+                                                          fontWeight: FontWeight.bold)),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
               }
-            }
+
+              void openTierSheet(String storeId, String ownerTitle) {
+                showModalBottomSheet(
+                  context: context,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                  ),
+                  builder: (ctx) => Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(ownerTitle,
+                              style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: kPrimary)),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    showProductsSheet(
+                                        storeId, '$ownerTitle - قطاعي', 'retail');
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.all(16),
+                                    decoration: BoxDecoration(
+                                      color: Colors.pink.shade50,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: Colors.pink.shade300),
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Icon(Icons.storefront,
+                                            size: 38, color: Colors.pink.shade700),
+                                        const SizedBox(height: 8),
+                                        const Text('قطاعي',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 15)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    showProductsSheet(storeId,
+                                        '$ownerTitle - جملة الجملة', 'wholesale');
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.all(16),
+                                    decoration: BoxDecoration(
+                                      color: Colors.orange.shade50,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                          color: Colors.orange.shade300),
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Icon(Icons.inventory_2,
+                                            size: 38,
+                                            color: Colors.orange.shade800),
+                                        const SizedBox(height: 8),
+                                        const Text('جملة الجملة',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 15)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              Future<void> openSadaraStore() async {
+                ClientHelpers.playClick();
+                showModalBottomSheet(
+                  context: context,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius:
+                        BorderRadius.vertical(top: Radius.circular(22)),
+                  ),
+                  builder: (ctx) => Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'الصدارة للأدوات المنزلية',
+                            style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: kPrimary),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    openTierSheet(
+                                        'ahmed_sadara', 'أحمد صدارة');
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.all(16),
+                                    decoration: BoxDecoration(
+                                      color: Colors.purple.shade50,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                          color: Colors.purple.shade300),
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Icon(Icons.person_pin,
+                                            size: 40,
+                                            color: Colors.purple.shade700),
+                                        const SizedBox(height: 8),
+                                        const Text('أحمد صدارة',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 15)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    openTierSheet(
+                                        'hamada_sadara', 'حمادة صدارة');
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.all(16),
+                                    decoration: BoxDecoration(
+                                      color: Colors.teal.shade50,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                          color: Colors.teal.shade300),
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Icon(Icons.person_pin_circle,
+                                            size: 40,
+                                            color: Colors.teal.shade700),
+                                        const SizedBox(height: 8),
+                                        const Text('حمادة صدارة',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 15)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }
+            
             return Column(
               children: [
                 if (!_disabledCategories.contains('الصدارة')) ...[
