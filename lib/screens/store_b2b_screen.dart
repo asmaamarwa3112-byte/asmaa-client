@@ -203,21 +203,22 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                     ),
                   ),
                     const SizedBox(height: 10),
-TextField(
-  controller: offerCtrl,
-  keyboardType: TextInputType.number,
-  decoration: const InputDecoration(
-    labelText: 'سعر العرض / الخصم (اختياري)',
-    hintText: 'اتركه فارغاً إذا لم يكن هناك عرض',
-    border: OutlineInputBorder(),
-  ),
-), 
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'السعر (جنيه مصري)',
-                      border: OutlineInputBorder(),
-                    ),
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'السعر (جنيه مصري)',
+                    border: OutlineInputBorder(),
                   ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: offerCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'سعر العرض / الخصم (اختياري)',
+                    hintText: 'اتركه فارغاً إذا لم يكن هناك عرض',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
                const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: selectedTier,
