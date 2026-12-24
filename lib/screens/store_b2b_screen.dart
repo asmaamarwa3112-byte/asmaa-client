@@ -178,7 +178,8 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
     final priceCtrl = TextEditingController();
     String? itemPhotoBase64;
     bool saving = false;
-
+    String selectedTier = 'retail';
+    
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -209,6 +210,22 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                       border: OutlineInputBorder(),
                     ),
                   ),
+               const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: selectedTier,
+                  decoration: const InputDecoration(
+                    labelText: 'قسم العرض (قطاعي / جملة الجملة)',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                        value: 'retail', child: Text('قطاعي (للأفراد)')),
+                    DropdownMenuItem(
+                        value: 'wholesale',
+                        child: Text('جملة الجملة (للمحلات والتجار)')),
+                  ],
+                  onChanged: (v) => setSt(() => selectedTier = v ?? 'retail'),
+                ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -291,6 +308,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                           'imageBase64': itemPhotoBase64 ?? '',
                           'imageUrl': '',
                           'isAvailable': true,
+                          'tier': selectedTier,
                           'createdAt': FieldValue.serverTimestamp(),
                         });
                         if (ctx.mounted) Navigator.pop(ctx);
@@ -322,6 +340,23 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
             .doc(widget.storeId)
             .snapshots(),
         builder: (context, storeSnap) {
+           if (storeSnap.hasData &&
+            (!storeSnap.data!.exists ||
+                ((storeSnap.data!.data() as Map<String, dynamic>?)?['isBlocked'] ==
+                    true))) {
+          WidgetsBinding.instance.addPostFrameCallback((_) async {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.clear();
+            if (mounted) {
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
+                (_) => false,
+              );
+            }
+          });
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+                 }
           final storeData =
               (storeSnap.data?.data() as Map<String, dynamic>?) ?? {};
           final String storeName =
