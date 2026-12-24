@@ -2261,14 +2261,14 @@ return StatefulBuilder(
                               },
                             );
                           },
-                        ),
                       ),
                     ],
                   ),
                 ),
               ),
             );
-          }
+           }
+    
                           
               void openTierSheet(String storeId, String ownerTitle) {
                 showModalBottomSheet(
