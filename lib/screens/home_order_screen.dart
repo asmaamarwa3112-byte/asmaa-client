@@ -1463,10 +1463,10 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
   }
 
   Future<void> _submitOrder() async {
-    if (_pickupLatLng == null || _dropoffLatLng == null) {
-      _snack('يرجى تحديد نقطة الانطلاق ونقطة الوصول', isError: true);
-      return;
-    }
+    if (_pickupAddrCtrl.text.trim().isEmpty || _dropoffAddrCtrl.text.trim().isEmpty) {
+  _snack('يرجى كتابة أو تحديد نقطة الانطلاق ونقطة الوصول', isError: true);
+  return;
+}
 
     if (_selectedType == 'banota') {
       final ok = await _ensureBanotaIdVerified();
@@ -1546,8 +1546,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         final dLng = (dd['lng'] as num?)?.toDouble();
         if (dLat == null || dLng == null) continue;
 
-        final distFromPickup = Geolocator.distanceBetween(_pickupLatLng!.latitude, _pickupLatLng!.longitude, dLat, dLng) / 1000.0;
-        final distFromDropoff = Geolocator.distanceBetween(_dropoffLatLng!.latitude, _dropoffLatLng!.longitude, dLat, dLng) / 1000.0;
+        final distFromPickup = _pickupLatLng != null ? Geolocator.distanceBetween(_pickupLatLng!.latitude, _pickupLatLng!.longitude, dLat, dLng) : 0.0;
+        final distFromDropoff = _dropoffLatLng != null ? Geolocator.distanceBetween(_dropoffLatLng!.latitude, _dropoffLatLng!.longitude, dLat, dLng) : 0.0;
         final dist = distFromPickup < distFromDropoff ? distFromPickup : distFromDropoff;
 
         if (dist < bestDist) {
@@ -1575,11 +1575,11 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'requiredGender': _selectedType == 'banota' ? 'female' : 'any',
         'details': _detailsCtrl.text.trim(),
         'pickupAddress': _pickupAddrCtrl.text.trim(),
-        'pickupLat': _pickupLatLng!.latitude,
-        'pickupLng': _pickupLatLng!.longitude,
+        'pickupLat': _pickupLatLng?.latitude,
+        'pickupLng': _pickupLatLng?.longitude,
         'dropoffAddress': _dropoffAddrCtrl.text.trim(),
-        'dropoffLat': _dropoffLatLng!.latitude,
-        'dropoffLng': _dropoffLatLng!.longitude,
+        'dropoffLat': _dropoffLatLng?.latitude,
+        'dropoffLng': _dropoffLatLng?.longitude,
         'stopAddress': _stopAddrCtrl.text.trim(),
         'stopLat': _stopLatLng?.latitude,
         'stopLng': _stopLatLng?.longitude,
@@ -1949,10 +1949,11 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         }
               final extraCats = (snap.data?.docs ?? [])
             .where((d) {
-              final data = d.data() as Map<String, dynamic>;
-              final nm = (data['name'] ?? '').toString();
-              return nm.isNotEmpty && !nm.contains('الصدارة') && !baseNames.contains(nm) && !_disabledCategories.contains(nm);
-            })
+  final data = d.data() as Map<String, dynamic>;
+  final nm = (data['name'] ?? '').toString();
+  final low = nm.toLowerCase();
+  return nm.isNotEmpty && !nm.contains('الصدارة') && !nm.contains('صدارة') && !low.contains('sadara') && !baseNames.contains(nm) && !_disabledCategories.contains(nm);
+})
             .map((d) {
               final data = d.data() as Map<String, dynamic>;
               final ik = data['iconKey']?.toString();
@@ -2057,7 +2058,10 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                       child: Text(
                                           'لا توجد أصناف مضافة في هذا القسم بعد'));
                                 }
-                                return GridView.builder(
+                               final Map<String, int> qtyMap = {};
+return StatefulBuilder(
+  builder: (context, setSheetState) {
+    return GridView.builder( 
                                   padding:
                                       const EdgeInsets.fromLTRB(12, 12, 12, 42),
                                   gridDelegate:
@@ -2065,7 +2069,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                     crossAxisCount: 2,
                                     mainAxisSpacing: 10,
                                     crossAxisSpacing: 10,
-                                    childAspectRatio: 0.74,
+                                    childAspectRatio: 0.62,
                                   ),
                                   itemCount: docs.length,
                                   itemBuilder: (_, i) {
@@ -2190,53 +2194,66 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                                           fontWeight:
                                                           FontWeight.bold)),
                                                 const SizedBox(height: 4),
-                                                SizedBox(
-                                                  height: 28,
-                                                  width: double.infinity,
-                                                  child: ElevatedButton(
-                                                    style: ElevatedButton
-                                                        .styleFrom(
-                                                      backgroundColor: kPrimary,
-                                                      foregroundColor:
-                                                          Colors.white,
-                                                      padding: EdgeInsets.zero,
-                                                    ),
-                                                    onPressed: () {
-                                                      setState(() {
-                                                        _selectedType =
-                                                            'normal';
-                                                        _selectedStoreId =
-                                                            resolvedStoreId;
-                                                        _selectedStoreName =
-                                                            title;
-                                                        final current =
-                                                            _detailsCtrl.text
-                                                                .trim();
-                                                        final line =
-                                                            '$name ($finalPrice ج.م)';
-                                                        _detailsCtrl.text =
-                                                            current.isEmpty
-                                                                ? line
-                                                                : '$current\n$line';
-                                                      });
-                                                      Navigator.pop(ctx);
-                                                      _homeScrollCtrl.animateTo(
-                                                          260,
-                                                          duration:
-                                                              const Duration(
-                                                                  milliseconds:
-                                                                      300),
-                                                          curve: Curves.easeOut);
-                                                      _snack(
-                                                          'تمت إضافة ($name) إلى طلبك ✅');
-                                                    },
-                                                    child: const Text(
-                                                        'أضف للطلب',
-                                                        style: TextStyle(
-                                                            fontSize: 11)),
-                                                  ),
-                                                ),
-                                              ],
+                                                StatefulBuilder(
+  builder: (ctxBtn, setBtnState) {
+    final docId = docs[i].id;
+    final q = qtyMap[docId] ?? 1;
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            InkWell(
+              onTap: () {
+                if (q > 1) {
+                  setBtnState(() => qtyMap[docId] = q - 1);
+                }
+              },
+              child: const Icon(Icons.remove_circle_outline, color: Colors.red, size: 22),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text('$q', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            ),
+            InkWell(
+              onTap: () => setBtnState(() => qtyMap[docId] = q + 1),
+              child: const Icon(Icons.add_circle, color: kPrimary, size: 22),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: 28,
+          width: double.infinity,
+          child: ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kPrimary,
+              foregroundColor: Colors.white,
+              padding: EdgeInsets.zero,
+            ),
+            onPressed: () {
+              final unitPr = double.tryParse(finalPrice) ?? 0;
+              final totalPr = (unitPr * q).toInt();
+              setState(() {
+                _selectedType = 'normal';
+                _selectedStoreId = resolvedStoreId;
+                _selectedStoreName = title;
+                final current = _detailsCtrl.text.trim();
+                final line = '$q × $name ($totalPr ج.م)';
+                _detailsCtrl.text = current.isEmpty ? line : '$current\n$line';
+              });
+              Navigator.pop(ctx);
+              _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+              _snack('تمت إضافة ($q × $name) إلى طلبك ✅');
+            },
+            child: const Text('أضف للطلب', style: TextStyle(fontSize: 11)),
+          ),
+        ),
+      ],
+    );
+  },
+),
+
                                             ),
                                           ),
                                         ],
