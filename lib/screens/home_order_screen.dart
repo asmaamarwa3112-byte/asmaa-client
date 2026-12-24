@@ -2245,17 +2245,16 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                   },
                                 );
                               },
-                              },
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                            );
+                          },
+                        ),
+                      ],
                     ),
                   ),
-                );
-              }
-
+                ),
+              );
+            }
+                          
               void openTierSheet(String storeId, String ownerTitle) {
                 showModalBottomSheet(
                   context: context,
@@ -2378,7 +2377,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                   borderRadius: BorderRadius.circular(14),
                                   onTap: () {
                                     Navigator.pop(ctx);
-                                    openTierSheet(
                                     openTierSheet('01126678705', 'أحمد صدارة');
                                   },
                                   child: Container(
@@ -2410,7 +2408,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                   borderRadius: BorderRadius.circular(14),
                                   onTap: () {
                                     Navigator.pop(ctx);
-                                    openTierSheet(
                                     openTierSheet('01111776537', 'حمادة صدارة');
                                   },
                                   child: Container(
