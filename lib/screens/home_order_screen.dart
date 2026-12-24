@@ -2206,7 +2206,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                                         _selectedType =
                                                             'normal';
                                                         _selectedStoreId =
-                                                            resolvedStoreId
+                                                            resolvedStoreId;
                                                         _selectedStoreName =
                                                             title;
                                                         final current =
