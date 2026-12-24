@@ -2001,8 +2001,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
             final allCats = [...activeBase, ...extraCats, ...b2bStoreCats];
             final bool isSadaraSelected = _selectedCategoryName == 'الصدارة للأدوات المنزلية';
-
-               void showProductsSheet(String storeId, String title, String tier) {
+            
+               void showProductsSheet(String storeIdOrPhone, String title, String tier) {
                 showModalBottomSheet(
                   context: context,
                   isScrollControlled: true,
@@ -2023,20 +2023,33 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                     fontWeight: FontWeight.bold,
                                     color: kPrimary)),
                           ),
-                           Expanded(
-                            child: StreamBuilder<QuerySnapshot>(
-                              stream: tier == 'all'
-                                  ? FirebaseFirestore.instance
-                                      .collection('stores')
-                                      .doc(storeId)
-                                      .collection('menu_items')
-                                      .snapshots()
-                                  : FirebaseFirestore.instance
-                                      .collection('stores')
-                                      .doc(storeId)
-                                      .collection('menu_items')
-                                      .where('tier', isEqualTo: tier)
-                                      .snapshots(),
+                          Expanded(
+                            child: FutureBuilder<QuerySnapshot>(
+                              future: FirebaseFirestore.instance
+                                  .collection('stores')
+                                  .where('phone', isEqualTo: storeIdOrPhone)
+                                  .limit(1)
+                                  .get(),
+                              builder: (context, storeLookup) {
+                                if (storeLookup.connectionState == ConnectionState.waiting) {
+                                  return const Center(child: CircularProgressIndicator());
+                                }
+                                final resolvedStoreId = (storeLookup.data?.docs.isNotEmpty ?? false)
+                                    ? storeLookup.data!.docs.first.id
+                                    : storeIdOrPhone;
+                                return StreamBuilder<QuerySnapshot>(
+                                  stream: tier == 'all'
+                                      ? FirebaseFirestore.instance
+                                          .collection('stores')
+                                          .doc(resolvedStoreId)
+                                          .collection('menu_items')
+                                          .snapshots()
+                                      : FirebaseFirestore.instance
+                                          .collection('stores')
+                                          .doc(resolvedStoreId)
+                                          .collection('menu_items')
+                                          .where('tier', isEqualTo: tier)
+                                          .snapshots(),
                               builder: (context, snap) {
                                 final docs = snap.data?.docs ?? [];
                                 if (docs.isEmpty) {
@@ -2193,7 +2206,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                                         _selectedType =
                                                             'normal';
                                                         _selectedStoreId =
-                                                            storeId;
+                                                            resolvedStoreId
                                                         _selectedStoreName =
                                                             title;
                                                         final current =
@@ -2232,6 +2245,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                   },
                                 );
                               },
+                              },
+                              ),
                             ),
                           ),
                         ],
@@ -2364,7 +2379,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                   onTap: () {
                                     Navigator.pop(ctx);
                                     openTierSheet(
-                                        'ahmed_sadara', 'أحمد صدارة');
+                                    openTierSheet('01126678705', 'أحمد صدارة');
                                   },
                                   child: Container(
                                     padding: const EdgeInsets.all(16),
@@ -2396,7 +2411,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                                   onTap: () {
                                     Navigator.pop(ctx);
                                     openTierSheet(
-                                        'hamada_sadara', 'حمادة صدارة');
+                                    openTierSheet('01111776537', 'حمادة صدارة');
                                   },
                                   child: Container(
                                     padding: const EdgeInsets.all(16),
