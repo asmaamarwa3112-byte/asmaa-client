@@ -203,6 +203,8 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                     ),
                   ),
                     const SizedBox(height: 10),
+                 TextField(
+                  controller: priceCtrl,      
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                     labelText: 'السعر (جنيه مصري)',
