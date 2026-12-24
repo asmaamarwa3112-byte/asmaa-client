@@ -2548,7 +2548,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                               matchedStore = byName.first.data() as Map<String, dynamic>;
                             }
                           }
-                          openCategoryStoresSheet(catName);
+                          _openCategoryStoresSheet(catName);
                         } else {
                           _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
                         }
