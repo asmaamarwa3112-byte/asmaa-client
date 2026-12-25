@@ -1492,29 +1492,39 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     await ClientHelpers.playClick();
 
     try {
-      final double tip = double.tryParse(_tipCtrl.text.trim()) ?? 0.0;
-      final bool needsPin = !(_selectedType == 'ride' || _selectedType == 'banota');
-      final String? deliveryPin = needsPin ? ClientHelpers.generatePin4() : null;
-      final double netFee = (_deliveryFee - _discountAmount).clamp(0, 99999).toDouble();
-      String targetDriverId = '';
-      List<dynamic> storeAssignedDrivers = [];
-      double storeCommissionAmount = 0.0;
-      double storeVatAmount = 0.0;
+    final double tip = double.tryParse(_tipCtrl.text.trim()) ?? 0.0;
+    final bool needsPin = (_selectedType == 'ride' || _selectedType == 'banota');
+    final String? deliveryPin = needsPin ? ClientHelpers.generatePin4() : null;
 
-      if (_selectedStoreId.isNotEmpty && !_selectedStoreId.startsWith('GEN_')) {
-        final stDoc = await FirebaseFirestore.instance.collection('stores').doc(_selectedStoreId).get();
-        if (stDoc.exists) {
-          final st = stDoc.data()!;
-          storeAssignedDrivers = (st['assignedDrivers'] as List?) ?? [];
-          if (st['isB2B'] == true) {
-            final cType = (st['commissionType'] ?? 'percent').toString();
-            final cVal = ((st['commissionValue'] ?? 0) as num).toDouble();
-            final vRate = ((st['vatRate'] ?? 14) as num).toDouble();
-            storeCommissionAmount = cType == 'percent' ? (netFee * (cVal / 100.0)) : cVal;
-            storeVatAmount = storeCommissionAmount * (vRate / 100.0);
-          }
+    double parsedItemsTotal = 0.0;
+    final priceMatches = RegExp(r'\((\d+(?:\.\d+)?)\s*ج\.م\)').allMatches(_detailsCtrl.text);
+    for (final m in priceMatches) {
+      parsedItemsTotal += double.tryParse(m.group(1) ?? '0') ?? 0.0;
+    }
+
+    final double baseFee = (_deliveryFee <= 0 && (_pickupLatLng == null || _dropoffLatLng == null)) ? 40.0 : _deliveryFee;
+    final double netFee = (baseFee - _discountAmount).clamp(0, 99999).toDouble();
+
+    String targetDriverId = '';
+    List<dynamic> storeAssignedDrivers = [];
+    double storeCommissionAmount = 0.0;
+    double storeVatAmount = 0.0;
+
+    if (_selectedStoreId.isNotEmpty && !_selectedStoreId.startsWith('GEN_')) {
+      final stDoc = await FirebaseFirestore.instance.collection('stores').doc(_selectedStoreId).get();
+      if (stDoc.exists) {
+        final st = stDoc.data()!;
+        storeAssignedDrivers = (st['assignedDrivers'] as List?) ?? [];
+        if (st['isB2B'] == true) {
+          final cType = (st['commissionType'] ?? 'percent').toString();
+          final cVal = ((st['commissionValue'] ?? 0) as num).toDouble();
+          final vRate = ((st['vatRate'] ?? 14) as num).toDouble();
+          final double commissionBase = parsedItemsTotal > 0 ? parsedItemsTotal : netFee;
+          storeCommissionAmount = cType == 'percent' ? (commissionBase * (cVal / 100.0)) : cVal;
+          storeVatAmount = storeCommissionAmount * (vRate / 100.0);
         }
       }
+    }
 
      final String targetSpecialty = _selectedType == 'banota'
           ? 'banota'
@@ -1561,7 +1571,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'clientName': _clientName,
         'clientPhone': _clientPhone,
         'serviceType': _selectedType,
-        'categoryName': _selectedCategoryName,
+        'categoryName': _selectedStoreName.isNotEmpty ? _selectedStoreName : _selectedCategoryName,
         'vehicleType': _vehicleType,
         'paymentMethod': _paymentMethod,
         'itemsBudgetRange': _selectedType == 'normal' ? _itemsBudgetRange : '',
@@ -1586,10 +1596,11 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         'distanceKm': _distanceKm,
         'durationMinutes': _durationMin,
         'deliveryFee': netFee,
+        'itemsTotal': parsedItemsTotal,
         'discountAmount': _discountAmount,
         'promoCode': _appliedPromo,
         'tip': tip,
-        'totalPrice': netFee + tip,
+        'totalPrice': parsedItemsTotal + netFee + tip,
         'deliveryPin': deliveryPin,
         'orderPhotoBase64': _orderPhotoBase64,
         'hiddenByClient': false,
