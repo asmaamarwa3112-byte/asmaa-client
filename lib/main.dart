@@ -148,7 +148,6 @@ class _ClientSplashGateState extends State<ClientSplashGate>
 
   Future<void> _routeUser() async {
     try {
-      await ClientHelpers.requestAllStartupPermissionsOnce();
     } catch (_) {}
 
     final needsUpdate = await _checkForceUpdate();
