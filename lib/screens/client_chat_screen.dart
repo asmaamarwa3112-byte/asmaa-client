@@ -179,7 +179,7 @@ class _ClientChatScreenState extends State<ClientChatScreen> {
     final pos = await ClientHelpers.getCurrentPositionSafe();
     if (pos == null) return;
     await _sendMessage(
-      text: 'موقعي الحالي:\nhttps://google.com{pos.latitude},${pos.longitude}',
+            text: 'موقعي الحالي:\nhttps://google.com{pos.latitude},${pos.longitude}',
     );
   }
 
