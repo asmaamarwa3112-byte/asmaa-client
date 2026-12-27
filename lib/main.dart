@@ -8,14 +8,14 @@ import 'screens/home_order_screen.dart';
 import 'screens/store_b2b_screen.dart';
 import 'utils/client_helpers.dart';
 
-const String kCurrentClientVersion = '1.0.0';
+const int kCurrentClientBuild = 2;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
     options: const FirebaseOptions(
-      apiKey: 'AIzaSyA4355QEY_krkJFE410LNC6MAv46dUXDo',
-      appId: '1:234683605477:android:13af30ba90e86397d5cf0c',
+      apiKey: 'AIzaSyAd355QEf_krkJFE4I8LMCGGMAx46dJXDo',
+      appId: '1:234683605477:android:eda18bfab6b2f599d5cf0c',
       messagingSenderId: '234683605477',
       projectId: 'asmaaelmostafa-83880',
       storageBucket: 'asmaaelmostafa-83880.firebasestorage.app',
@@ -56,38 +56,45 @@ class ClientSplashGate extends StatefulWidget {
   State<ClientSplashGate> createState() => _ClientSplashGateState();
 }
 
-class _ClientSplashGateState extends State<ClientSplashGate> {
+class _ClientSplashGateState extends State<ClientSplashGate>
+    with WidgetsBindingObserver {
   static const Color kPrimary = Color(0xFF880E4F);
 
   @override
   void initState() {
     super.initState();
-    _go();
+    WidgetsBinding.instance.addObserver(this);
+    _routeUser();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _routeUser();
+    }
   }
 
   Future<bool> _checkForceUpdate() async {
     try {
       final doc = await FirebaseFirestore.instance
-          .collection('settings')
-          .doc('app_versions')
+          .collection('app_config')
+          .doc('master')
           .get();
       if (!doc.exists) return false;
       final data = doc.data() ?? {};
-      final latestVersion =
-          (data['clientVersion'] ?? data['latestClientVersion'] ?? '')
-              .toString()
-              .trim();
-      final updateUrl =
-          (data['clientUpdateUrl'] ?? data['clientApkUrl'] ?? '')
-              .toString()
-              .trim();
-      final notes = (data['clientUpdateNotes'] ??
-              'يتوفر إصدار جديد من تطبيق أسماء المصطفى بمزايا وعروض جديدة.')
-          .toString();
+      final int minBuild =
+          ((data['minClientVersion'] ?? data['clientMinBuild'] ?? 1) as num)
+              .toInt();
+      final String updateUrl =
+          (data['clientUpdateUrl'] ?? '').toString().trim();
 
-      if (latestVersion.isNotEmpty &&
-          latestVersion != kCurrentClientVersion &&
-          updateUrl.isNotEmpty) {
+      if (kCurrentClientBuild < minBuild && updateUrl.isNotEmpty) {
         if (!mounted) return true;
         await showDialog(
           context: context,
@@ -103,18 +110,11 @@ class _ClientSplashGateState extends State<ClientSplashGate> {
                   children: [
                     Icon(Icons.system_update, color: kPrimary),
                     SizedBox(width: 8),
-                    Text('تحديث جديد متاح'),
+                    Text('تحديث إجباري متاح'),
                   ],
                 ),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('الإصدار الجديد: $latestVersion',
-                        style: const TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    Text(notes),
-                  ],
+                content: const Text(
+                  'يتوفر إصدار جديد من تطبيق عميل أسماء المصطفى بمزايا أسرع، يجب التحديث الآن فوق النسخة الحالية للمتابعة.',
                 ),
                 actions: [
                   SizedBox(
@@ -146,31 +146,74 @@ class _ClientSplashGateState extends State<ClientSplashGate> {
     return false;
   }
 
-  Future<void> _go() async {
-    await ClientHelpers.requestPermissionsOnce();
-    await Future.delayed(const Duration(milliseconds: 500));
+  Future<void> _routeUser() async {
+    try {
+      await ClientHelpers.requestMandatoryPermissionsOnce();
+    } catch (_) {}
 
     final needsUpdate = await _checkForceUpdate();
     if (needsUpdate || !mounted) return;
 
     final prefs = await SharedPreferences.getInstance();
-    final b2bStoreId = prefs.getString('b2b_store_id') ?? '';
-    final clientId = prefs.getString('client_id') ?? '';
+    final isB2B = prefs.getBool('is_b2b_store') == true;
+    final storeId = prefs.getString('b2b_store_id') ?? '';
+    final phone = prefs.getString('client_phone') ?? '';
 
-    if (!mounted) return;
-    if (b2bStoreId.isNotEmpty) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => StoreB2BScreen(storeId: b2bStoreId),
-        ),
-      );
-    } else if (clientId.isNotEmpty) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const HomeOrderScreen()),
-      );
-    } else {
+    if (isB2B && storeId.isNotEmpty) {
+      try {
+        final sDoc = await FirebaseFirestore.instance
+            .collection('stores')
+            .doc(storeId)
+            .get();
+        if (!sDoc.exists || sDoc.data()?['isActive'] == false) {
+          await prefs.clear();
+          if (mounted) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
+            );
+          }
+          return;
+        }
+      } catch (_) {}
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => StoreB2BScreen(storeId: storeId),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (phone.isNotEmpty) {
+      try {
+        final cDoc = await FirebaseFirestore.instance
+            .collection('clients')
+            .doc(phone)
+            .get();
+        if (cDoc.exists && cDoc.data()?['isBlocked'] == true) {
+          await prefs.clear();
+          if (mounted) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
+            );
+          }
+          return;
+        }
+      } catch (_) {}
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const HomeOrderScreen()),
+        );
+      }
+      return;
+    }
+
+    if (mounted) {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
@@ -192,21 +235,21 @@ class _ClientSplashGateState extends State<ClientSplashGate> {
                 borderRadius: BorderRadius.circular(24),
                 child: Image.asset(
                   'assets/logo.png',
-                  width: 120,
-                  height: 120,
+                  width: 130,
+                  height: 130,
                   fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => const CircleAvatar(
-                    radius: 50,
+                    radius: 55,
                     backgroundColor: kPrimary,
                     child: Icon(
-                      Icons.local_mall,
-                      size: 55,
+                      Icons.local_shipping,
+                      size: 60,
                       color: Colors.white,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               const Text(
                 'عميل أسماء المصطفى',
                 style: TextStyle(
@@ -215,7 +258,7 @@ class _ClientSplashGateState extends State<ClientSplashGate> {
                   color: kPrimary,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               const CircularProgressIndicator(color: kPrimary),
             ],
           ),
