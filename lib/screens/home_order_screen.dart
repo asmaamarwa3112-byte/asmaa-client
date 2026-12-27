@@ -354,10 +354,14 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       FirebaseFirestore.instance.collection('clients').doc(_clientId).snapshots().listen((doc) {
         if (doc.exists && mounted) {
           final d = doc.data()!;
-          setState(() {
+             setState(() {
             _clientName = (d['name'] ?? _clientName).toString();
             _clientPhone = (d['phone'] ?? _clientPhone).toString();
-            if (d['isBlocked'] == true) {
+            _banotaVerified = d['banotaVerified'] == true;
+            _clientPoints = ((d['points'] ?? 0) as num).toInt();
+            _savedAddresses = List<Map<String, dynamic>>.from(d['savedAddresses'] ?? []);
+          });
+          if (d['isBlocked'] == true) {
             SharedPreferences.getInstance().then((p) => p.clear());
             if (mounted) {
               Navigator.pushAndRemoveUntil(
@@ -368,22 +372,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
             }
             return;
           }
-              }
-            _banotaVerified = d['banotaVerified'] == true;
-            _clientPoints = ((d['points'] ?? 0) as num).toInt();
-            _savedAddresses = List<Map<String, dynamic>>.from(d['savedAddresses'] ?? []);
-                  if (d['isBlocked'] == true) {
-            SharedPreferences.getInstance().then((p) => p.clear());
-            if (mounted) {
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
-                (_) => false,
-              );
-            }
-            return;
-                  }
-          });
         }
       });
 
