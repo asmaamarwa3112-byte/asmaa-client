@@ -37,6 +37,24 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
     super.initState();
     _listenIncomingClientOrders();
     _listenSupportMessages();
+      FirebaseFirestore.instance
+        .collection('stores')
+        .doc(widget.storeId)
+        .snapshots()
+        .listen((doc) async {
+      if (!mounted) return;
+      if (!doc.exists || doc.data()?['isActive'] == false) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.clear();
+        if (mounted) {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
+            (_) => false,
+          );
+        }
+      }
+    });
   }
 
   void _listenSupportMessages() {
@@ -129,7 +147,9 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
 
       final String pin = ClientHelpers.generatePin4();
       final String storeName = (storeData['name'] ?? 'متجر شريك').toString();
-
+      final List<String> assignedDrivers =
+          List<String>.from(storeData['assignedDrivers'] ?? []);
+      
       await FirebaseFirestore.instance.collection('orders').add({
         'clientId': 'B2B_${widget.storeId}',
         'clientName': 'طلب تليفون - $storeName',
@@ -142,6 +162,8 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
         'storeName': storeName,
         'isStoreOrder': true,
         'isDedicatedB2B': true,
+        'assignedDrivers': assignedDrivers,
+        'targetDriverId': assignedDrivers.isNotEmpty ? assignedDrivers.first : '',
         'storeStatus': 'ready',
         'details': _quickNoteCtrl.text.trim().isEmpty
             ? 'أوردر جاهز للاستلام من $storeName'
@@ -521,6 +543,42 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                         .update({'isOpen': val});
                     _snack(val ? 'تم فتح المتجر للعملاء ✓' : 'تم إغلاق المتجر مؤقتاً');
                   },
+                ),
+              ),
+                          if (storeData['contractBase64'] != null &&
+                storeData['contractBase64'].toString().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: kPrimary,
+                      backgroundColor: Colors.white,
+                      side: const BorderSide(color: kPrimary),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.description),
+                    label: const Text(
+                      'معاينة نسخة العقد / العهدة الموقعة مع الإدارة',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                    onPressed: () {
+                      showDialog(
+                        context: context,
+                        builder: (_) => Dialog(
+                          child: InteractiveViewer(
+                            child: Image.memory(
+                              base64Decode(storeData['contractBase64'].toString()),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
               Container(
