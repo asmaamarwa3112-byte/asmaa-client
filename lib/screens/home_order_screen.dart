@@ -357,29 +357,32 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
           setState(() {
             _clientName = (d['name'] ?? _clientName).toString();
             _clientPhone = (d['phone'] ?? _clientPhone).toString();
-              if (phone.isNotEmpty) {
-      FirebaseFirestore.instance
-          .collection('clients')
-          .doc(phone)
-          .snapshots()
-          .listen((doc) async {
-        if (!mounted) return;
-        if (doc.exists && doc.data()?['isBlocked'] == true) {
-          final p = await SharedPreferences.getInstance();
-          await p.clear();
-          if (mounted) {
-            Navigator.pushAndRemoveUntil(
-              context,
-              MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
-              (_) => false,
-            );
+            if (d['isBlocked'] == true) {
+            SharedPreferences.getInstance().then((p) => p.clear());
+            if (mounted) {
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
+                (_) => false,
+              );
+            }
+            return;
           }
-        }
-      });
               }
             _banotaVerified = d['banotaVerified'] == true;
             _clientPoints = ((d['points'] ?? 0) as num).toInt();
             _savedAddresses = List<Map<String, dynamic>>.from(d['savedAddresses'] ?? []);
+                  if (d['isBlocked'] == true) {
+            SharedPreferences.getInstance().then((p) => p.clear());
+            if (mounted) {
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
+                (_) => false,
+              );
+            }
+            return;
+                  }
           });
         }
       });
@@ -1138,8 +1141,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   if (await canLaunchUrl(geoUri)) {
                     await launchUrl(geoUri);
                   } else {
-                 final webUri = Uri.parse(
-                        'https://google.com');
+                 final webUri = Uri.parse('https://google.com{center.latitude},${center.longitude}');
                     );
                     await launchUrl(
                       webUri,
