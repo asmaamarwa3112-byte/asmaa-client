@@ -357,6 +357,26 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
           setState(() {
             _clientName = (d['name'] ?? _clientName).toString();
             _clientPhone = (d['phone'] ?? _clientPhone).toString();
+              if (phone.isNotEmpty) {
+      FirebaseFirestore.instance
+          .collection('clients')
+          .doc(phone)
+          .snapshots()
+          .listen((doc) async {
+        if (!mounted) return;
+        if (doc.exists && doc.data()?['isBlocked'] == true) {
+          final p = await SharedPreferences.getInstance();
+          await p.clear();
+          if (mounted) {
+            Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
+              (_) => false,
+            );
+          }
+        }
+      });
+              }
             _banotaVerified = d['banotaVerified'] == true;
             _clientPoints = ((d['points'] ?? 0) as num).toInt();
             _savedAddresses = List<Map<String, dynamic>>.from(d['savedAddresses'] ?? []);
@@ -468,43 +488,45 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       final double extra = dist > fKm ? (dist - fKm) : 0.0;
       fee = (customBaseFare + (extra * pKm)).ceilToDouble();
     } else if (_selectedType == 'ride' || _selectedType == 'banota') {
-      if (_vehicleType == 'car') {
-        final double base = ((cfg['carBaseFare'] ?? cfg['rideBaseFare'] ?? 25) as num).toDouble();
-        final double perKm = ((cfg['carPerKm'] ?? cfg['ridePerKm'] ?? 7) as num).toDouble();
-        final double perMin = ((cfg['carPerMin'] ?? cfg['ridePerMin'] ?? 1.5) as num).toDouble();
-        final double minFare = ((cfg['carMinFare'] ?? 35) as num).toDouble();
-        final double calc = base + (dist * perKm) + (mins * perMin);
-        fee = (calc < minFare ? minFare : calc).ceilToDouble();
-      } else {
-        final double base = ((cfg['rideBaseFare'] ?? cfg['baseFare'] ?? 15) as num).toDouble();
-        final double perKm = ((cfg['ridePerKm'] ?? cfg['perKmRate'] ?? 5) as num).toDouble();
-        final double perMin = ((cfg['ridePerMin'] ?? 1) as num).toDouble();
-        final double minFare = ((cfg['rideMinFare'] ?? 25) as num).toDouble();
-        final double calc = base + (dist * perKm) + (mins * perMin);
-        fee = (calc < minFare ? minFare : calc).ceilToDouble();
-      }
+      final String pfx = _selectedType;
+      final String vPfx = _vehicleType == 'car' ? 'Car' : 'Moto';
+      final double base = ((cfg['${pfx}${vPfx}Base'] ?? cfg['${_vehicleType == 'car' ? 'carBaseFare' : 'rideBaseFare'}'] ?? (_vehicleType == 'car' ? 25 : 15)) as num).toDouble();
+      final double perKm = ((cfg['${pfx}${vPfx}PerKm'] ?? cfg['${_vehicleType == 'car' ? 'carPerKm' : 'ridePerKm'}'] ?? (_vehicleType == 'car' ? 7 : 5)) as num).toDouble();
+      final double perMin = ((cfg['${pfx}${vPfx}PerMin'] ?? cfg['${_vehicleType == 'car' ? 'carPerMin' : 'ridePerMin'}'] ?? (_vehicleType == 'car' ? 1.5 : 1)) as num).toDouble();
+      final double minFare = ((cfg['${pfx}${vPfx}MinFare'] ?? cfg['${_vehicleType == 'car' ? 'carMinFare' : 'rideMinFare'}'] ?? (_vehicleType == 'car' ? 35 : 25)) as num).toDouble();
+      final double calc = base + (dist * perKm) + (mins * perMin);
+      fee = (calc < minFare ? minFare : calc).ceilToDouble();
     } else if (_selectedType == 'shipping') {
       if (_vehicleType == 'truck') {
-        final double base = ((cfg['truckBaseFare'] ?? 80) as num).toDouble();
-        final double perKm = ((cfg['truckPerKm'] ?? 12) as num).toDouble();
+        final double base = ((cfg['shipBase'] ?? cfg['truckBaseFare'] ?? 80) as num).toDouble();
+        final double perKm = ((cfg['shipPerKm'] ?? cfg['truckPerKm'] ?? 12) as num).toDouble();
         fee = (base + (dist * perKm)).ceilToDouble();
       } else {
-        final double base = ((cfg['tricycleBaseFare'] ?? cfg['shippingBaseFare'] ?? 35) as num).toDouble();
-        final double perKm = ((cfg['tricyclePerKm'] ?? cfg['shippingPerKm'] ?? 7) as num).toDouble();
+        final double base = ((cfg['shipBase'] ?? cfg['tricycleBaseFare'] ?? cfg['shippingBaseFare'] ?? 35) as num).toDouble();
+        final double perKm = ((cfg['shipPerKm'] ?? cfg['tricyclePerKm'] ?? cfg['shippingPerKm'] ?? 7) as num).toDouble();
         fee = (base + (dist * perKm)).ceilToDouble();
       }
     } else {
-      final double base = ((cfg['normalBaseFare'] ?? cfg['baseFare'] ?? 20) as num).toDouble();
+      final double base = ((cfg['normalBase'] ?? cfg['normalBaseFare'] ?? cfg['baseFare'] ?? 20) as num).toDouble();
       final double freeKm = ((cfg['normalFreeKm'] ?? 3) as num).toDouble();
       final double perKm = ((cfg['normalPerKm'] ?? cfg['perKmRate'] ?? 3) as num).toDouble();
       final double extra = dist > freeKm ? (dist - freeKm) : 0.0;
       fee = (base + (extra * perKm)).ceilToDouble();
     }
 
-    // تطبيق نسبة زيادة وقت الذروة / المطر من المدير
-    if (_isSurgeActive && _surgePercent > 0) {
-      fee = (fee * (1 + (_surgePercent / 100))).ceilToDouble();
+    final String sPfx = (_selectedType == 'ride' || _selectedType == 'banota')
+        ? _selectedType
+        : (_selectedType == 'shipping' ? 'ship' : 'normal');
+    final bool peakOn = cfg['${sPfx}PeakOn'] == true || _isSurgeActive;
+    final double peakPct = ((cfg['${sPfx}PeakPct'] ?? _surgePercent) as num).toDouble();
+    final bool rainOn = cfg['${sPfx}RainOn'] == true;
+    final double rainPct = ((cfg['${sPfx}RainPct'] ?? 0) as num).toDouble();
+    final double extraPct = (peakOn ? peakPct : 0) + (rainOn ? rainPct : 0);
+
+    if (extraPct > 0) {
+      fee = (fee * (1 + (extraPct / 100))).ceilToDouble();
     }
+    
     // التحقق من وجود غرامة إلغاء سابقة غير مدفوعة وإضافتها للسعر
     double pendingPenalty = 0.0;
     try {
@@ -951,7 +973,7 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                             setSt(() => searching = true);
                             try {
                               final uri = Uri.parse(
-                                  'https://openstreetmap.org{Uri.encodeComponent(q.trim())}&format=json&countrycodes=eg&limit=5&accept-language=ar');
+                          'https://openstreetmap.org{Uri.encodeComponent(q.trim())}&format=json&limit=1&countrycodes=eg');
                               final res = await http.get(uri, headers: {
                                 'User-Agent': 'AsmaaClientApp/1.0'
                               });
@@ -1116,8 +1138,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   if (await canLaunchUrl(geoUri)) {
                     await launchUrl(geoUri);
                   } else {
-                    final webUri = Uri.parse(
-                      'https://google.com',
+                 final webUri = Uri.parse(
+                        'https://google.com');
                     );
                     await launchUrl(
                       webUri,
@@ -4153,6 +4175,43 @@ return StatefulBuilder(
                 MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
                 (_) => false,
               );
+            }
+          },
+        ),
+                  const SizedBox(height: 10),
+        TextButton.icon(
+          icon: const Icon(Icons.delete_forever, color: Colors.grey),
+          label: const Text('حذف حسابي نهائياً', style: TextStyle(color: Colors.grey, fontSize: 12)),
+          onPressed: () async {
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => Directionality(
+                textDirection: TextDirection.rtl,
+                child: AlertDialog(
+                  title: const Text('تأكيد حذف الحساب'),
+                  content: const Text('هل أنت متأكد من حذف حسابك نهائياً من التطبيق؟'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('حذف نهائي'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+            if (ok == true && _clientId.isNotEmpty) {
+              await FirebaseFirestore.instance.collection('clients').doc(_clientId).delete();
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.clear();
+              if (mounted) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ClientAuthScreen()),
+                  (_) => false,
+                );
+              }
             }
           },
         ),
