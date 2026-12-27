@@ -1129,8 +1129,8 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                   if (await canLaunchUrl(geoUri)) {
                     await launchUrl(geoUri);
                   } else {
-                 final webUri = Uri.parse('https://google.com{center.latitude},${center.longitude}');
-                    );
+                  final webUri = Uri.parse(
+                        'https://google.com{center.latitude},${center.longitude}');
                     await launchUrl(
                       webUri,
                       mode: LaunchMode.externalApplication,
