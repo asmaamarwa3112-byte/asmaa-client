@@ -237,7 +237,9 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
         _whatsappNumbers = parsedWa;
       });
       _recalculateTrip();
-
+    });
+  }
+  
   /// استقبال المشاركة المباشرة من خرائط جوجل بدون خروج التطبيق
   void _initIncomingShareListener() {
     _shareSub = ReceiveSharingIntent.instance.getMediaStream().listen((files) {
