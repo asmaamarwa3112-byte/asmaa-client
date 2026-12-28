@@ -95,7 +95,10 @@ class _ClientSplashGateState extends State<ClientSplashGate>
       final String updateUrl =
           (data['clientUpdateUrl'] ?? '').toString().trim();
 
-      if (kCurrentClientBuild < minBuild && updateUrl.isNotEmpty) {
+      final info = await PackageInfo.fromPlatform();
+      final int currentBuild = int.tryParse(info.buildNumber) ?? 1;
+      if (currentBuild < minBuild && updateUrl.isNotEmpty) {
+
         if (!mounted) return true;
         await showDialog(
           context: context,
@@ -150,10 +153,9 @@ class _ClientSplashGateState extends State<ClientSplashGate>
   Future<void> _routeUser() async {
     try {
     } catch (_) {}
-
-      final info = await PackageInfo.fromPlatform();
-      final int currentBuild = int.tryParse(info.buildNumber) ?? 1;
-      if (currentBuild < minBuild && updateUrl.isNotEmpty) {
+    
+    final needsUpdate = await _checkForceUpdate();
+    if (needsUpdate || !mounted) return;
 
     final prefs = await SharedPreferences.getInstance();
     final isB2B = prefs.getBool('is_b2b_store') == true;
