@@ -238,29 +238,6 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
       });
       _recalculateTrip();
 
-      if (currentBuild < minBuild && updateUrl.isNotEmpty) {
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => Directionality(
-            textDirection: TextDirection.rtl,
-            child: AlertDialog(
-              title: const Text('تحديث جديد متاح'),
-              content: const Text('يتوفر إصدار جديد من تطبيق عميل أسماء المصطفى، يرجى التحديث الآن للمتابعة.'),
-              actions: [
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
-                  onPressed: () => launchUrl(Uri.parse(updateUrl), mode: LaunchMode.externalApplication),
-                  child: const Text('تحديث الآن'),
-                ),
-              ],
-            ),
-          ),
-        );
-      }
-    });
-  }
-
   /// استقبال المشاركة المباشرة من خرائط جوجل بدون خروج التطبيق
   void _initIncomingShareListener() {
     _shareSub = ReceiveSharingIntent.instance.getMediaStream().listen((files) {
