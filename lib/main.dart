@@ -151,8 +151,9 @@ class _ClientSplashGateState extends State<ClientSplashGate>
     try {
     } catch (_) {}
 
-    final needsUpdate = await _checkForceUpdate();
-    if (needsUpdate || !mounted) return;
+      final info = await PackageInfo.fromPlatform();
+      final int currentBuild = int.tryParse(info.buildNumber) ?? 1;
+      if (currentBuild < minBuild && updateUrl.isNotEmpty) {
 
     final prefs = await SharedPreferences.getInstance();
     final isB2B = prefs.getBool('is_b2b_store') == true;
