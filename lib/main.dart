@@ -7,6 +7,7 @@ import 'screens/client_auth_screen.dart';
 import 'screens/home_order_screen.dart';
 import 'screens/store_b2b_screen.dart';
 import 'utils/client_helpers.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 const int kCurrentClientBuild = 2;
 
