@@ -1,12 +1,20 @@
-name: Build Signed Release
+name: Build Signed Release & Web
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -28,13 +36,21 @@ jobs:
           keyAlias=upload
           storeFile=upload-keystore.jks
           EOF
-      - name: Build Signed APK & AAB
+      - name: Build Signed APK, AAB & Web
         run: |
           flutter build apk --release --build-number=$((${{ github.run_number }} + 100))
           flutter build appbundle --release --build-number=$((${{ github.run_number }} + 100))
+          flutter build web --release --base-href "/${{ github.event.repository.name }}/"
       - uses: actions/upload-artifact@v4
         with:
           name: asmaa-client-release
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/bundle/release/app-release.aab
+      - name: Upload Web Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
