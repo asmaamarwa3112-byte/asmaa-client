@@ -1858,55 +1858,124 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
           const SizedBox(height: 10),
 
-          // بانر العروض الحية من المدير
+          // شريط عروض المتاجر الحية في الواجهة الرئيسية
           StreamBuilder<QuerySnapshot>(
-            stream: FirebaseFirestore.instance.collection('offers').where('isActive', isEqualTo: true).snapshots(),
-            builder: (context, snap) {
-              final docs = snap.data?.docs ?? [];
-              if (docs.isEmpty) return const SizedBox.shrink();
-              return SizedBox(
-                height: 76,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: docs.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) {
-                    final off = docs[i].data() as Map<String, dynamic>;
-                    return Container(
-                      width: 240,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.amber.shade100,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: Colors.amber.shade400),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.local_offer, color: kPrimary, size: 28),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
+            stream: FirebaseFirestore.instance
+                .collection('store_offers')
+                .where('isActive', isEqualTo: true)
+                .snapshots(),
+            builder: (context, stOffSnap) {
+              final now = DateTime.now();
+              final validOffers = (stOffSnap.data?.docs ?? []).where((d) {
+                final m = d.data() as Map<String, dynamic>;
+                final exp = m['expiresAt'] as Timestamp?;
+                return exp == null || exp.toDate().isAfter(now);
+              }).toList();
+
+              if (validOffers.isEmpty) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      '🔥 عروض المتاجر اليوم (اضغط للطلب فوراً):',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: kPrimary),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 92,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: validOffers.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (_, i) {
+                        final off = validOffers[i].data() as Map<String, dynamic>;
+                        final b64 = (off['imageBase64'] ?? '').toString();
+                        final offPrice = ((off['offerPrice'] ?? 0) as num).toInt();
+                        final origPrice = ((off['originalPrice'] ?? 0) as num).toInt();
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () {
+                            setState(() {
+                              _selectedType = 'normal';
+                              _selectedStoreId = (off['storeId'] ?? '').toString();
+                              _selectedStoreName = (off['storeName'] ?? '').toString();
+                              if ((off['storeAddress'] ?? '').toString().isNotEmpty) {
+                                _pickupAddrCtrl.text = off['storeAddress'].toString();
+                              }
+                              if (off['storeLat'] != null && off['storeLng'] != null) {
+                                _pickupLatLng = LatLng(
+                                  (off['storeLat'] as num).toDouble(),
+                                  (off['storeLng'] as num).toDouble(),
+                                );
+                              }
+                              final cur = _detailsCtrl.text.trim();
+                              final line = '1 × عرض ${off['title']} ($offPrice ج.م)';
+                              _detailsCtrl.text = cur.isEmpty ? line : '$cur\n$line';
+                            });
+                            _recalculateTrip();
+                            _homeScrollCtrl.animateTo(260, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+                            _snack('تم إضافة العرض لطلبك من (${off['storeName']}) ✅');
+                          },
+                          child: Container(
+                            width: 265,
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: Colors.deepOrange.shade300, width: 1.5),
+                              boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 3)],
+                            ),
+                            child: Row(
                               children: [
-                                Text(
-                                  (off['title'] ?? 'عرض خاص').toString(),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: kPrimary),
-                                ),
-                                Text(
-                                  'كود: ${off['code'] ?? ''} - خصم ${off['discountAmount'] ?? 0} ج',
-                                  style: const TextStyle(fontSize: 11, color: Colors.black87),
+                                if (b64.isNotEmpty)
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Image.memory(base64Decode(b64), width: 68, height: 74, fit: BoxFit.cover),
+                                  )
+                                else
+                                  Container(
+                                    width: 68,
+                                    height: 74,
+                                    decoration: BoxDecoration(color: Colors.orange.shade50, borderRadius: BorderRadius.circular(10)),
+                                    child: const Icon(Icons.local_fire_department, color: Colors.deepOrange, size: 32),
+                                  ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        (off['title'] ?? '').toString(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: kPrimary),
+                                      ),
+                                      Text(
+                                        (off['storeName'] ?? '').toString(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 11, color: Colors.black54),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '$offPrice ج.م بدلاً من $origPrice ج',
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: Colors.red),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
               );
             },
           ),
