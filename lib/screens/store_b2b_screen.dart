@@ -195,14 +195,113 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
       if (mounted) setState(() => _submitting = false);
     }
   }
-  Future<void> _openAddProductDialog() async {
+  Future<void> _openBuyOfferPackageDialog(String storeName, double p5, double p10) async {
+    int selectedCount = 5;
+    double selectedPrice = p5;
+    String? receiptB64;
+
+    final cfgSnap = await FirebaseFirestore.instance.collection('app_config').doc('master').get();
+    final vCash = (cfgSnap.data()?['vodafoneCashNumber'] ?? '01108575627').toString();
+    if (!mounted) return;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('شحن باقة عروض ترويجية', style: TextStyle(color: kPrimary, fontWeight: FontWeight.bold)),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('حوّل قيمة الباقة على محفظة الإدارة: $vCash ثم ارفع صورة الإيصال:', style: const TextStyle(fontSize: 12)),
+                  const SizedBox(height: 8),
+                  RadioListTile<int>(
+                    value: 5,
+                    groupValue: selectedCount,
+                    activeColor: kPrimary,
+                    title: Text('باقة 5 عروض — ${p5.toInt()} جنيه'),
+                    onChanged: (v) => setSt(() {
+                      selectedCount = 5;
+                      selectedPrice = p5;
+                    }),
+                  ),
+                  RadioListTile<int>(
+                    value: 10,
+                    groupValue: selectedCount,
+                    activeColor: kPrimary,
+                    title: Text('باقة 10 عروض — ${p10.toInt()} جنيه'),
+                    onChanged: (v) => setSt(() {
+                      selectedCount = 10;
+                      selectedPrice = p10;
+                    }),
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.receipt_long),
+                    label: Text(receiptB64 == null ? 'رفع صورة إيصال التحويل' : 'تم إرفاق الإيصال ✓'),
+                    onPressed: () async {
+                      final img = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 45, maxWidth: 700);
+                      if (img != null) {
+                        final bytes = await File(img.path).readAsBytes();
+                        setSt(() => receiptB64 = base64Encode(bytes));
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
+                onPressed: () async {
+                  if (receiptB64 == null) {
+                    _snack('يرجى رفع صورة إيصال التحويل أولاً', isError: true);
+                    return;
+                  }
+                  await FirebaseFirestore.instance.collection('offer_package_requests').add({
+                    'storeId': widget.storeId,
+                    'storeName': storeName,
+                    'offersCount': selectedCount,
+                    'price': selectedPrice,
+                    'receiptBase64': receiptB64,
+                    'status': 'pending',
+                    'createdAt': FieldValue.serverTimestamp(),
+                  });
+                  await FirebaseFirestore.instance.collection('admin_notifications').add({
+                    'type': 'offer_package',
+                    'title': 'طلب شحن باقة عروض متجر 🔥',
+                    'body': '$storeName طلب باقة $selectedCount عروض بقيمة ${selectedPrice.toInt()} ج',
+                    'isRead': false,
+                    'createdAt': FieldValue.serverTimestamp(),
+                  });
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _snack('تم إرسال طلب شحن الباقة للإدارة بنجاح');
+                },
+                child: const Text('إرسال الطلب'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openAddProductDialog(Map<String, dynamic> storeData) async {
     final nameCtrl = TextEditingController();
     final priceCtrl = TextEditingController();
     final offerCtrl = TextEditingController();
     String? itemPhotoBase64;
     bool saving = false;
+    final String storeCat = (storeData['category'] ?? '').toString();
+    final bool showTierDropdown = !['مطاعم', 'صيدليات', 'سوبرماركت', 'حلويات'].contains(storeCat);
     String selectedTier = 'retail';
-    
+    int offerDays = 7;
+
+    final bool hasInit = storeData['offerCreditsInitialized'] == true;
+    final int currentCredits = hasInit ? ((storeData['offerCredits'] ?? 0) as num).toInt() : 3;
+
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -210,7 +309,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
           textDirection: TextDirection.rtl,
           child: AlertDialog(
             title: const Text(
-              'إضافة صنف / منتج جديد',
+              'إضافة صنف / عرض ترويجي',
               style: TextStyle(color: kPrimary, fontWeight: FontWeight.bold),
             ),
             content: SingleChildScrollView(
@@ -220,45 +319,58 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                   TextField(
                     controller: nameCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'اسم الصنف أو المنتج',
+                      labelText: 'اسم الصنف أو العرض',
                       border: OutlineInputBorder(),
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: priceCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'السعر الأساسي (جنيه مصري)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: offerCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'سعر العرض (يظهر في شريط العروض من بره)',
+                      hintText: 'رصيد العروض المتاح: $currentCredits',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<int>(
+                    value: offerDays,
+                    decoration: const InputDecoration(
+                      labelText: 'مدة ظهور العرض للعملاء',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 3, child: Text('3 أيام')),
+                      DropdownMenuItem(value: 7, child: Text('7 أيام (أسبوع)')),
+                      DropdownMenuItem(value: 14, child: Text('14 يوماً (أسبوعين)')),
+                    ],
+                    onChanged: (v) => setSt(() => offerDays = v ?? 7),
+                  ),
+                  if (showTierDropdown) ...[
                     const SizedBox(height: 10),
-                 TextField(
-                  controller: priceCtrl,      
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'السعر (جنيه مصري)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: offerCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'سعر العرض / الخصم (اختياري)',
-                    hintText: 'اتركه فارغاً إذا لم يكن هناك عرض',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-               const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  value: selectedTier,
-                  decoration: const InputDecoration(
-                    labelText: 'قسم العرض (قطاعي / جملة الجملة)',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'retail', child: Text('قطاعي (للأفراد)')),
-                    DropdownMenuItem(
-                        value: 'wholesale',
-                        child: Text('جملة الجملة (للمحلات والتجار)')),
+                    DropdownButtonFormField<String>(
+                      value: selectedTier,
+                      decoration: const InputDecoration(
+                        labelText: 'قسم العرض (قطاعي / جملة الجملة)',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'retail', child: Text('قطاعي (للأفراد)')),
+                        DropdownMenuItem(value: 'wholesale', child: Text('جملة الجملة (للمحلات والتجار)')),
+                      ],
+                      onChanged: (v) => setSt(() => selectedTier = v ?? 'retail'),
+                    ),
                   ],
-                  onChanged: (v) => setSt(() => selectedTier = v ?? 'retail'),
-                ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -299,7 +411,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                       ),
                     ],
                   ),
-                   if (itemPhotoBase64 != null) ...[
+                  if (itemPhotoBase64 != null) ...[
                     const SizedBox(height: 8),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(10),
@@ -329,13 +441,24 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                     : () async {
                         final nm = nameCtrl.text.trim();
                         final pr = double.tryParse(priceCtrl.text.trim()) ?? 0;
+                        final offPr = double.tryParse(offerCtrl.text.trim()) ?? 0;
                         if (nm.isEmpty || pr <= 0) return;
+
+                        if (offPr > 0 && currentCredits <= 0) {
+                          _snack('انتهى رصيد باقة العروض لديك! اشحن باقة جديدة لنشر العرض', isError: true);
+                          return;
+                        }
+
                         setSt(() => saving = true);
-                        await FirebaseFirestore.instance
-                            .collection('stores')
-                            .doc(widget.storeId)
-                            .collection('menu_items')
-                            .add({
+                        final storeRef = FirebaseFirestore.instance.collection('stores').doc(widget.storeId);
+                        if (!hasInit) {
+                          await storeRef.set({
+                            'offerCreditsInitialized': true,
+                            'offerCredits': 3,
+                          }, SetOptions(merge: true));
+                        }
+
+                        await storeRef.collection('menu_items').add({
                           'name': nm,
                           'price': pr,
                           'imageBase64': itemPhotoBase64 ?? '',
@@ -345,10 +468,31 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                           'offerPrice': offerCtrl.text.trim(),
                           'createdAt': FieldValue.serverTimestamp(),
                         });
+
+                        if (offPr > 0) {
+                          await storeRef.update({'offerCredits': FieldValue.increment(-1)});
+                          await FirebaseFirestore.instance.collection('store_offers').add({
+                            'storeId': widget.storeId,
+                            'storeName': (storeData['name'] ?? 'متجر').toString(),
+                            'storeAddress': (storeData['address'] ?? '').toString(),
+                            'storeLat': storeData['lat'],
+                            'storeLng': storeData['lng'],
+                            'title': nm,
+                            'originalPrice': pr,
+                            'offerPrice': offPr,
+                            'imageBase64': itemPhotoBase64 ?? '',
+                            'isActive': true,
+                            'expiresAt': Timestamp.fromDate(DateTime.now().add(Duration(days: offerDays))),
+                            'createdAt': FieldValue.serverTimestamp(),
+                          });
+                        }
+
                         if (ctx.mounted) Navigator.pop(ctx);
-                        _snack('تم إضافة الصنف بنجاح وظهر للعملاء!');
+                        _snack(offPr > 0
+                            ? 'تم نشر العرض في واجهة العملاء لمدة $offerDays أيام!'
+                            : 'تم إضافة الصنف بنجاح!');
                       },
-                child: Text(saving ? 'جاري الحفظ...' : 'حفظ الصنف'),
+                child: Text(saving ? 'جاري الحفظ...' : 'حفظ ونشر'),
               ),
             ],
           ),
@@ -730,21 +874,62 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'أصنافي ومنتجاتي (منيو المتجر)',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: kPrimary),
-                        ),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
-                          icon: const Icon(Icons.add, size: 18),
-                          label: const Text('إضافة صنف'),
-                          onPressed: _openAddProductDialog,
-                        ),
-                      ],
-                    ),
+                    Builder(builder: (_) {
+                      final bool hasInit = storeData['offerCreditsInitialized'] == true;
+                      final int credits = hasInit
+                          ? ((storeData['offerCredits'] ?? 0) as num).toInt()
+                          : 3;
+                      final double p5 = ((storeData['offerPkg5Price'] ?? 100) as num).toDouble();
+                      final double p10 = ((storeData['offerPkg10Price'] ?? 180) as num).toDouble();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.shade50,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.amber.shade700),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.local_fire_department, color: Colors.deepOrange),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'رصيد باقة العروض: $credits عرض متاح',
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: kPrimary),
+                                  ),
+                                ),
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(backgroundColor: Colors.deepOrange, foregroundColor: Colors.white),
+                                  onPressed: () => _openBuyOfferPackageDialog(storeName, p5, p10),
+                                  child: const Text('شحن باقة', style: TextStyle(fontSize: 12)),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'أصنافي ومنتجاتي (منيو المتجر)',
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: kPrimary),
+                                ),
+                              ),
+                              ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white),
+                                icon: const Icon(Icons.add, size: 18),
+                                label: const Text('إضافة صنف / عرض'),
+                                onPressed: () => _openAddProductDialog(storeData),
+                              ),
+                            ],
+                          ),
+                        ],
+                      );
+                    }),
                     const SizedBox(height: 8),
                     StreamBuilder<QuerySnapshot>(
                       stream: FirebaseFirestore.instance
