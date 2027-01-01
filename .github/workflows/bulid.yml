@@ -26,7 +26,19 @@ jobs:
       - run: cp -f google-services.json android/app/google-services.json
       - run: python3 setup.py
       - run: flutter pub get
-      - run: dart run flutter_launcher_icons
+            - run: dart run flutter_launcher_icons
+      - name: Set Web Logo & Arabic Name
+        run: |
+          mkdir -p web/icons
+          cp -f logo.png web/favicon.png || true
+          cp -f logo.png web/icons/Icon-192.png || true
+          cp -f logo.png web/icons/Icon-512.png || true
+          cp -f logo.png web/icons/Icon-maskable-192.png || true
+          cp -f logo.png web/icons/Icon-maskable-512.png || true
+          sed -i 's/"name": "asmaa_client"/"name": "أسماء المصطفى للتوصيل"/g' web/manifest.json || true
+          sed -i 's/"short_name": "asmaa_client"/"short_name": "أسماء المصطفى"/g' web/manifest.json || true
+          sed -i 's/<title>asmaa_client<\/title>/<title>أسماء المصطفى للتوصيل<\/title>/g' web/index.html || true
+          
       - name: Setup Signing Keystore
         run: |
           echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/upload-keystore.jks
