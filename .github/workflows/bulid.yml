@@ -47,6 +47,10 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/bundle/release/app-release.aab
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Upload Web Pages Artifact
         uses: actions/upload-pages-artifact@v3
         with:
