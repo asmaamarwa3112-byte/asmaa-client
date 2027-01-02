@@ -21,7 +21,7 @@ jobs:
         with:
           channel: stable
       - run: rm -rf web
-      - run: flutter create --org com.asmaa.client --project-name asmaa_client .
+      - run: flutter create --platforms=web,android --org com.asmaa.client --project-name asmaa_client .
       - run: mkdir -p assets android/app web/icons
       - run: cp -f logo.png assets/logo.png || true
       - run: cp -f logo.png web/favicon.png || true
