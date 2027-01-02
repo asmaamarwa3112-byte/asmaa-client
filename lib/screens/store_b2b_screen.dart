@@ -22,6 +22,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
   static const Color kAccent = Color(0xFFD81B60);
 
   final _quickNoteCtrl = TextEditingController();
+  final _invoiceAmountCtrl = TextEditingController();
   String? _receiptPhotoBase64;
   bool _submitting = false;
 
@@ -149,6 +150,9 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
       final String storeName = (storeData['name'] ?? 'متجر شريك').toString();
       final List<String> assignedDrivers =
           List<String>.from(storeData['assignedDrivers'] ?? []);
+      final double invoiceVal = double.tryParse(_invoiceAmountCtrl.text.trim()) ?? 0.0;
+      final double commPct = ((storeData['commissionValue'] ?? 5) as num).toDouble();
+      final double storeComm = double.parse((invoiceVal * (commPct / 100.0)).toStringAsFixed(2));
       
       await FirebaseFirestore.instance.collection('orders').add({
         'clientId': 'B2B_${widget.storeId}',
@@ -178,6 +182,8 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
         'distanceKm': 2.0,
         'durationMinutes': 10,
         'deliveryFee': baseFee,
+        'invoiceAmount': invoiceVal,
+        'storeCommissionAmount': storeComm,
         'totalPrice': baseFee,
         'deliveryPin': pin,
         'orderPhotoBase64': _receiptPhotoBase64,
@@ -185,7 +191,15 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
         'createdAt': FieldValue.serverTimestamp(),
       });
 
+      if (storeComm > 0) {
+        await FirebaseFirestore.instance
+            .collection('stores')
+            .doc(widget.storeId)
+            .set({'debtAmount': FieldValue.increment(storeComm)}, SetOptions(merge: true));
+      }
+
       _quickNoteCtrl.clear();
+      _invoiceAmountCtrl.clear();
       setState(() => _receiptPhotoBase64 = null);
       await ClientHelpers.playAlert();
       _snack('تم استدعاء مندوب المتجر بنجاح! كود التسليم: $pin');
@@ -506,6 +520,7 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
     _incomingSub?.cancel();
     _supportMsgSub?.cancel();
     _quickNoteCtrl.dispose();
+    _invoiceAmountCtrl.dispose();
     super.dispose();
   }
   @override
@@ -1061,6 +1076,17 @@ class _StoreB2BScreenState extends State<StoreB2BScreen> {
                                   base64Encode(bytes));
                             }
                           },
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _invoiceAmountCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'قيمة الفاتورة (جنيه) — لحساب نسبة الإدارة تلقائياً',
+                            hintText: 'مثال: 250',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
                         ),
                         const SizedBox(height: 8),
                         TextField(
