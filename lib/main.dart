@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -82,6 +83,7 @@ class _ClientSplashGateState extends State<ClientSplashGate>
   }
 
   Future<bool> _checkForceUpdate() async {
+    if (kIsWeb) return false;
     try {
       final doc = await FirebaseFirestore.instance
           .collection('app_config')
@@ -98,7 +100,6 @@ class _ClientSplashGateState extends State<ClientSplashGate>
       final info = await PackageInfo.fromPlatform();
       final int currentBuild = int.tryParse(info.buildNumber) ?? 1;
       if (currentBuild < minBuild && updateUrl.isNotEmpty) {
-
         if (!mounted) return true;
         await showDialog(
           context: context,
@@ -151,9 +152,6 @@ class _ClientSplashGateState extends State<ClientSplashGate>
   }
 
   Future<void> _routeUser() async {
-    try {
-    } catch (_) {}
-    
     final needsUpdate = await _checkForceUpdate();
     if (needsUpdate || !mounted) return;
 
