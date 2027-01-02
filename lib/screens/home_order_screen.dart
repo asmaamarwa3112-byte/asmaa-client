@@ -3351,6 +3351,52 @@ return StatefulBuilder(
                         Text('توقف عند: ${o['stopAddress']}', style: const TextStyle(fontSize: 12.5, color: Colors.orange)),
                       Text('إلى: ${o['dropoffAddress'] ?? ''}', style: const TextStyle(fontSize: 12.5)),
                       const SizedBox(height: 6),
+                      if (((o['purchaseAmount'] ?? 0) as num) > 0) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.amber.shade50,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.amber.shade400),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'تفصيل الحساب: مشتريات (${((o['purchaseAmount'] ?? 0) as num).toInt()} ج) + توصيل (${((o['deliveryFee'] ?? 0) as num).toInt()} ج) = الإجمالي (${displayPrice.toInt()} ج)',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: kPrimary),
+                              ),
+                              if ((o['purchaseReceiptBase64'] ?? '').toString().isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                const Text('صورة فاتورة الشراء (اضغط للتكبير):', style: TextStyle(fontSize: 11, color: Colors.black54)),
+                                const SizedBox(height: 4),
+                                GestureDetector(
+                                  onTap: () {
+                                    showDialog(
+                                      context: context,
+                                      builder: (_) => Dialog(
+                                        child: InteractiveViewer(
+                                          child: Image.memory(base64Decode(o['purchaseReceiptBase64'].toString())),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Image.memory(
+                                      base64Decode(o['purchaseReceiptBase64'].toString()),
+                                      height: 120,
+                                      width: double.infinity,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                       Text(
                         'طريقة الدفع: ${o['paymentMethod'] == 'transfer' ? 'تحويل للمندوب (إنستاباي/محفظة)' : 'كاش عند الاستلام'}',
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.green),
