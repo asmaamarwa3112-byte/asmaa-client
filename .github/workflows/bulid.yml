@@ -29,7 +29,43 @@ jobs:
       - run: cp -f logo.png web/icons/Icon-512.png || true
       - run: cp -f logo.png web/icons/Icon-maskable-192.png || true
       - run: cp -f logo.png web/icons/Icon-maskable-512.png || true
-      - run: python3 -c "import os; [open(f,'w').write(open(f).read().replace('asmaa_client','أسماء المصطفى للتوصيل')) for f in ['web/manifest.json','web/index.html'] if os.path.exists(f)]"
+      - name: Configure Web Manifest & Index
+        run: |
+          cat << 'EOF' > web/index.html
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <base href="$FLUTTER_BASE_HREF">
+            <meta charset="UTF-8">
+            <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <meta name="apple-mobile-web-app-capable" content="yes">
+            <meta name="apple-mobile-web-app-status-bar-style" content="black">
+            <meta name="apple-mobile-web-app-title" content="أسماء المصطفى">
+            <link rel="apple-touch-icon" href="icons/Icon-192.png">
+            <link rel="icon" type="image/png" href="favicon.png"/>
+            <title>أسماء المصطفى للتوصيل</title>
+            <link rel="manifest" href="manifest.json">
+          </head>
+          <body>
+            <script src="flutter_bootstrap.js" async></script>
+          </body>
+          </html>
+          EOF
+          cat << 'EOF' > web/manifest.json
+          {
+            "name": "أسماء المصطفى للتوصيل",
+            "short_name": "أسماء المصطفى",
+            "start_url": ".",
+            "display": "standalone",
+            "background_color": "#5E17EB",
+            "theme_color": "#5E17EB",
+            "icons": [
+              { "src": "icons/Icon-192.png", "sizes": "192x192", "type": "image/png" },
+              { "src": "icons/Icon-512.png", "sizes": "512x512", "type": "image/png" }
+            ]
+          }
+          EOF
       - run: cp -f google-services.json android/app/google-services.json
       - run: python3 setup.py
       - run: flutter pub get
